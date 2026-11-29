@@ -245,6 +245,7 @@ class BookingDraft(BaseModel):
     confirmation: Optional[str] = Field(description="Confirmation or booking reference exactly as printed, or null.")
     party_size: Optional[int] = Field(description="Guests for a restaurant table, or null.")
     notes: Optional[str] = Field(description="Terminal, seat, room type, check-in instructions or similar, briefly, or null.")
+    warning: Optional[str] = Field(default=None, description="Only when this is NOT a confirmed booking (a fare search, a quote, a basket, an unpaid hold): say so in under 10 words, e.g. 'A fare search, not a confirmed booking'. Null for real confirmations.")
 
 
 class BookingsResult(BaseModel):

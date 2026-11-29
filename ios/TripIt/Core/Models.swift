@@ -124,6 +124,7 @@ struct BookingDraft: Codable, Hashable {
     var confirmation: String?
     var partySize: Int?
     var notes: String?
+    var warning: String?  // set when it isn't a confirmed booking (a fare search, a quote)
 }
 
 struct Lounge: Codable, Hashable {

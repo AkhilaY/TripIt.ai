@@ -16,6 +16,7 @@ struct BookingFields: Equatable {
     var notes = ""
     var placeId: String?
     var source = "manual"
+    var warning: String?  // what was read isn't a confirmed booking
 
     init() {}
 
@@ -44,6 +45,7 @@ struct BookingFields: Equatable {
         confirmation = d.confirmation ?? ""
         partySize = d.partySize
         notes = d.notes ?? ""
+        warning = d.warning
         self.source = source
     }
 
@@ -175,7 +177,7 @@ struct BookingSheet: View {
     @State private var drafts: [BookingDraft] = []
     @State private var draftSource = "text"
 
-    enum Step: Hashable { case paste, manual, drafts }
+    enum Step: Hashable { case paste, manual(BookingKind), drafts }
 
     /// Stands for your home city's collection until it's made.
     static let home = "home"
@@ -206,8 +208,9 @@ struct BookingSheet: View {
                     switch step {
                     case .paste:
                         PasteConfirmation { text in Task { await read(text: text, images: []) } }
-                    case .manual:
-                        BookingFormView(tripId: tripId, fields: BookingFields(), heading: "Add a booking") { dismiss() }
+                    case .manual(let kind):
+                        BookingFormView(tripId: tripId, fields: { var f = BookingFields(); f.kind = kind; return f }(),
+                                        heading: "Add a \(kind.formLabel.lowercased())") { dismiss() }
                     case .drafts:
                         DraftsFlow(tripId: tripId, drafts: drafts, source: draftSource) { dismiss() }
                     }
@@ -251,27 +254,34 @@ struct BookingSheet: View {
                 }
             } else {
                 Section {
-                    Picker("For", selection: $tripId) {
-                        if let home = store.home {
-                            Text("Around \(home.city)").tag(homeCollection?.id ?? Self.home)
-                        }
-                        ForEach(tripsToChoose) { Text($0.name).tag($0.id) }
-                    }
-                } footer: {
-                    EmptyView()
+                    tripCard
+                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
                 Section {
-                    PhotosPicker(selection: $shots, maxSelectionCount: 6, matching: .images) {
-                        option("photo.on.rectangle", Theme.green, "Screenshot or photo", "Of a confirmation, e-ticket or itinerary")
+                    VStack(alignment: .leading, spacing: 12) {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                            PhotosPicker(selection: $shots, maxSelectionCount: 6, matching: .images) {
+                                tile("photo.on.rectangle", "Screenshot", "We read it", dark: true)
+                            }
+                            Button { path.append(.paste) } label: { tile("doc.plaintext", "Paste text", "From an email") }
+                            Button { path.append(.manual(.flight)) } label: { tile("airplane", "Flight", nil) }
+                            Button { path.append(.manual(.hotel)) } label: { tile("bed.double.fill", "Stay", nil) }
+                        }
+                        .buttonStyle(PressStyle())
+                        HStack(spacing: 8) {
+                            ForEach([BookingKind.reservation, .tour, .car, .other]) { kind in
+                                Button { path.append(.manual(kind)) } label: {
+                                    Text(kind == .reservation ? "Table" : kind.formLabel).font(Theme.text(.subheadline))
+                                        .foregroundStyle(Theme.label)
+                                        .padding(.horizontal, 14).padding(.vertical, 8)
+                                        .background(Theme.fill, in: Capsule())
+                                }
+                                .buttonStyle(PressStyle())
+                            }
+                        }
+                        Text("You check what we read before it's saved.").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary)
                     }
-                    Button { path.append(.paste) } label: {
-                        option("doc.plaintext", Theme.orange, "Paste the email text", "We read the flight, hotel or reservation details")
-                    }
-                    Button { path.append(.manual) } label: {
-                        option("square.and.pencil", Theme.gray, "Enter it yourself", "Flight, stay, table, tour or car")
-                    }
-                } footer: {
-                    Text("You check what we read before anything is saved. A confirmation number alone can't be looked up, so we read the confirmation itself.")
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
                 .disabled(reading || tripId.isEmpty || tripId == Self.home)
                 if reading {
@@ -292,16 +302,50 @@ struct BookingSheet: View {
         }
     }
 
-    private func option(_ symbol: String, _ color: Color, _ title: String, _ subtitle: String) -> some View {
-        HStack(spacing: 12) {
-            SymbolTile(symbol: symbol, color: color)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(Theme.label)
-                Text(subtitle).font(Theme.text(.footnote)).foregroundStyle(Theme.secondary)
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(Theme.text(.footnote)).foregroundStyle(Theme.quiet)
+    private func tile(_ symbol: String, _ title: String, _ detail: String?, dark: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Image(systemName: symbol).font(.system(size: 20, weight: .light))
+            Spacer(minLength: 14)
+            Text(title).font(Theme.text(.body, weight: .medium))
+            if let detail { Text(detail).font(Theme.text(.caption)).opacity(0.7) }
         }
+        .foregroundStyle(dark ? Theme.background : Theme.label)
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 100, alignment: .leading)
+        .background(dark ? Theme.label : Theme.fill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    /// The trip it goes on, as a card; tap to choose another.
+    private var tripCard: some View {
+        let trip = store.trips.first { $0.id == tripId }
+        let atHome = tripId == Self.home || (tripId == homeCollection?.id && homeCollection != nil)
+        return Menu {
+            Picker("For", selection: $tripId) {
+                if let home = store.home { Text("Around \(home.city)").tag(homeCollection?.id ?? Self.home) }
+                ForEach(tripsToChoose) { Text($0.name).tag($0.id) }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Color.clear.frame(width: 46, height: 46)
+                    .overlay { CityCover(city: atHome ? store.home?.city ?? "" : trip?.city ?? "", country: trip?.country ?? "") }
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(atHome ? "Around \(store.home?.city ?? "home")" : trip?.name ?? "Choose a trip")
+                        .font(Theme.text(.body, weight: .medium)).foregroundStyle(Theme.label)
+                    Text(tripLine(trip)).font(Theme.text(.footnote)).foregroundStyle(Theme.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.up.chevron.down").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary)
+            }
+            .padding(10)
+            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+    }
+
+    private func tripLine(_ trip: Trip?) -> String {
+        guard let trip, let s = trip.startDate.flatMap(Fmt.day) else { return "Tap to change" }
+        let e = Calendar.current.date(byAdding: .day, value: max(0, trip.dayCount - 1), to: s) ?? s
+        return Fmt.range(s, e) + " · tap to change"
     }
 
     private func readShots(_ items: [PhotosPickerItem]) async {
@@ -396,6 +440,7 @@ struct BookingFormView: View {
     let onSaved: () -> Void
     @State private var fields: BookingFields
     @State private var saving = false
+    @State private var editing = false  // reviewing: the full form instead of the ticket
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
 
@@ -412,8 +457,59 @@ struct BookingFormView: View {
     }
 
     var body: some View {
+        Group {
+            if reviewing && !editing { ticket } else { form }
+        }
+        .tripBackground()
+        .navigationTitle(heading)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if cancellable {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            } else if reviewing && editing {
+                ToolbarItem(placement: .cancellationAction) { Button("Ticket") { withAnimation { editing = false } } }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                if saving { ProgressView() } else if reviewing && !editing, let onSkip {
+                    Button("Skip", action: onSkip)
+                } else {
+                    Button("Save") { Task { await save() } }.disabled(!fields.isValid)
+                }
+            }
+        }
+    }
+
+    /// What was read, as a ticket: the warning first if it isn't a confirmed booking, then one tap to save.
+    private var ticket: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let warning = fields.warning, !warning.isEmpty {
+                    Label(warning, systemImage: "exclamationmark.triangle.fill")
+                        .font(Theme.text(.subheadline)).foregroundStyle(Theme.dynamic(0x9A5B2B, 0xE0A672))
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.dynamic(0xF7EBDD, 0x3A2B1C), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                Button { withAnimation { editing = true } } label: { BookingTicket(fields: fields) }
+                    .buttonStyle(PressStyle())
+                Text("Tap the ticket to change anything. Anything we couldn't find is left blank.")
+                    .font(Theme.text(.footnote)).foregroundStyle(Theme.secondary)
+            }
+            .padding(20)
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button { Task { await save() } } label: {
+                if saving { ProgressView() } else { Text(fields.warning == nil ? "Looks right · Save" : "Save it anyway") }
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(!fields.isValid || saving)
+            .padding(.horizontal, 20).padding(.vertical, 10)
+            .background(.bar)
+        }
+    }
+
+    private var form: some View {
         let kind = fields.kind
-        Form {
+        return Form {
             Section {
                 Picker("Type", selection: $fields.kind) {
                     ForEach(BookingKind.allCases) { Text($0.formLabel).tag($0) }
@@ -428,11 +524,9 @@ struct BookingFormView: View {
                     }
                 }
             }
-            Section {
+            Section("When") {
                 WhenRow(label: kind.startLabel, value: $fields.startAt, suggestedDay: tripStart)
-            }
-            if let label = kind.endLabel {
-                Section {
+                if let label = kind.endLabel {
                     WhenRow(label: label, value: $fields.endAt, allowsTime: kind.endHasTime,
                             suggestedDay: fields.startAt.map { String($0.prefix(10)) } ?? tripStart)
                 }
@@ -449,19 +543,6 @@ struct BookingFormView: View {
             }
             if reviewing, let onSkip {
                 Section { Button("Skip this one", action: onSkip) }
-            }
-        }
-        .tripBackground()
-        .navigationTitle(heading)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if cancellable {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                if saving { ProgressView() } else {
-                    Button("Save") { Task { await save() } }.disabled(!fields.isValid)
-                }
             }
         }
     }
@@ -516,23 +597,23 @@ private struct WhenRow: View {
 
     var body: some View {
         LabeledContent(label) {
-            Button { picking = .day } label: {
-                Text(day.flatMap(Fmt.day).map { $0.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().year()) } ?? "Add date")
+            HStack(spacing: 6) {
+                Button { picking = .day } label: {
+                    Text(day.flatMap(Fmt.day).map { $0.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) } ?? "Add date")
+                }
+                .buttonStyle(ValueButtonStyle(empty: day == nil))
+                if allowsTime, day != nil {
+                    Button { picking = .time } label: {
+                        Text(time.flatMap { BookingTime.date("2000-01-01T" + $0) }.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Time")
+                    }
+                    .buttonStyle(ValueButtonStyle(empty: time == nil))
+                }
             }
-            .buttonStyle(ValueButtonStyle(empty: day == nil))
         }
         .sheet(item: $picking) { choosing in
             switch choosing {
             case .day: dayPicker
             case .time: timePicker
-            }
-        }
-        if allowsTime, day != nil {
-            LabeledContent("Time") {
-                Button { picking = .time } label: {
-                    Text(time.flatMap { BookingTime.date("2000-01-01T" + $0) }.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Add time")
-                }
-                .buttonStyle(ValueButtonStyle(empty: time == nil))
             }
         }
     }

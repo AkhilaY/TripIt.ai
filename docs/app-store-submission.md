@@ -98,8 +98,7 @@ These match the app's privacy manifest.
 
 ## 6. Screenshots
 
-Required: 6.9" (1320 × 2868) and 6.5" (1284 × 2778) iPhone. iPad sizes are also required unless the app is
-set to iPhone only. Suggested order, each with a one-line caption:
+Required: 6.9" (1320 × 2868) and 6.5" (1284 × 2778) iPhone. The app is iPhone only, so no iPad screenshots. Suggested order, each with a one-line caption:
 1. Share a post → places saved ("Every place from every post")
 2. Library by city ("Filed by city, automatically")
 3. Trip plan with a flight and hotel ("Plan around your bookings")

@@ -86,12 +86,22 @@ class FakeMessages:
         self.usage = None  # token counts reported with each response
         self.calls = []
 
+    @staticmethod
+    def _flat(kwargs):
+        """Cached instructions arrive as text blocks; tests read them as one string."""
+        system = kwargs.get("system")
+        if isinstance(system, list):
+            kwargs = {**kwargs, "system": "".join(b.get("text", "") for b in system), "system_blocks": system}
+        return kwargs
+
     async def create(self, **kwargs):
         """Web research calls: returns self.research (content blocks), or nothing found."""
+        kwargs = self._flat(kwargs)
         self.calls.append(kwargs)
         return SimpleNamespace(content=self.research or [], stop_reason="end_turn", usage=self.usage)
 
     async def parse(self, **kwargs):
+        kwargs = self._flat(kwargs)
         self.calls.append(kwargs)
         parsed = self.outputs.get(kwargs["output_format"])
         if isinstance(parsed, list):  # one result per call, in order
@@ -143,7 +153,7 @@ class FakeGeocoder:
 
 @pytest.fixture
 def client(monkeypatch, tmp_path):
-    settings = Settings(app_api_key="secret", anthropic_api_key="x")
+    settings = Settings(app_api_key="secret", anthropic_api_key="x", support_model="")  # one model, as the tests expect
     app.dependency_overrides[get_settings] = lambda: settings
 
     video = tmp_path / "v.mp4"
@@ -3762,3 +3772,31 @@ def test_a_post_is_read_once_for_everyone(client):
     assert job["status"] == "done" and job["added_places"] > 0
     assert len(client.messages.calls) == calls
     assert any(job["reel_id"] in p["reel_ids"] for p in client.get("/v1/places", headers=b).json())
+
+
+def test_supporting_features_use_sonnet_with_cached_instructions():
+    import asyncio
+    from app.llm import ClaudeService
+    fake = FakeMessages()
+    fake.outputs[PackingResult] = PackingResult(items=[], notes=None)
+    service = ClaudeService(Settings(anthropic_api_key="x"))
+    service.client = SimpleNamespace(beta=SimpleNamespace(messages=fake))
+    asyncio.run(service.plan_packing({"trip": {"city": "Lisbon"}}))
+    call = fake.calls[-1]
+    assert call["model"] == "claude-sonnet-5-5"
+    assert call["system_blocks"][0]["cache_control"] == {"type": "ephemeral"}
+
+
+def test_near_identical_frames_are_dropped(tmp_path):
+    from PIL import Image, ImageDraw
+    from app.media import distinct_frames
+    paths = []
+    for i, text in enumerate(["", "", "CERVEJARIA RAMIRO", "CERVEJARIA RAMIRO"]):
+        im = Image.new("RGB", (320, 568), (120, 140, 160))
+        if text:
+            ImageDraw.Draw(im).rectangle((20, 400, 300, 470), fill=(255, 255, 255))
+        path = tmp_path / f"f{i}.jpg"
+        im.save(path)
+        paths.append((float(i * 2), path))
+    kept = distinct_frames(paths)
+    assert [t for t, _ in kept] == [0.0, 4.0]  # the held shot and the repeat are dropped; the caption is kept

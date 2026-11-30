@@ -243,7 +243,8 @@ class ClaudeService:
         for _ in range(3):  # a long search can pause; send the turn back to let it finish
             try:
                 response = await self.client.beta.messages.create(
-                    model=self.settings.claude_model, max_tokens=16000, system=RESEARCH_SYSTEM, messages=messages,
+                    model=self.settings.support_model or self.settings.claude_model, max_tokens=16000,
+                    system=_cached(RESEARCH_SYSTEM), messages=messages,
                     tools=tools, thinking={"type": "adaptive"}, output_config={"effort": "low"},
                     betas=[FALLBACK_BETA], fallbacks="default",
                 )
@@ -332,16 +333,18 @@ class ClaudeService:
             self.usage.record(feature, getattr(response, "usage", None), getattr(response, "model", None) or model)
 
     async def _parse(self, system: str, content: list[dict], output_type: type[T], effort: Optional[str] = None,
-                     messages: Optional[list[dict]] = None, feature: str = "other", model: Optional[str] = None) -> T:
+                     messages: Optional[list[dict]] = None, feature: str = "other", model: Optional[str] = None,
+                     cache: bool = True) -> T:
         self._check(feature)
-        model = model or self.settings.claude_model
+        model = model or (self.settings.claude_model if feature in ("plan", "tidy")
+                          else self.settings.support_model or self.settings.claude_model)
         # Haiku has no server-side fallback for refusals; the others fall back to a model that can answer.
         fallback = {} if "haiku" in model else {"betas": [FALLBACK_BETA], "fallbacks": "default"}
         try:
             response = await self.client.beta.messages.parse(
                 model=model,
                 max_tokens=16000,
-                system=system,
+                system=_cached(system) if cache else system,
                 messages=messages or [{"role": "user", "content": content}],
                 thinking={"type": "adaptive"},
                 output_config={"effort": effort or self.settings.claude_effort},
@@ -365,6 +368,13 @@ class ClaudeService:
         if response.stop_reason == "max_tokens" or response.parsed_output is None:
             raise ClaudeError("Something went wrong reading this. Try again.")
         return response.parsed_output
+
+
+def _cached(system: str) -> list[dict]:
+    """The instructions as a cached block: each feature sends the same ones every time, so repeats within a few
+    minutes are read from Anthropic's cache at a tenth of the price. (Short ones below the minimum just aren't
+    cached; nothing else changes.)"""
+    return [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
 
 
 def _image_block(path: Path) -> dict:

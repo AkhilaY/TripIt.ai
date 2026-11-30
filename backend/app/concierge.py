@@ -537,7 +537,8 @@ class Curator:
         if not messages or messages[-1]["role"] != "user":
             raise ClaudeError("Ask the concierge something first")
         system = CONCIERGE_SYSTEM + "\n\nContext:\n" + json.dumps(self._context(req), default=str)
-        reply = await self.claude._parse(system, [], ConciergeReply, effort="low", messages=messages, feature="concierge")
+        reply = await self.claude._parse(system, [], ConciergeReply, effort="low", messages=messages, feature="concierge",
+                                         cache=False)  # its instructions carry the trip, so they differ every time
         return self._clean_reply(reply, req.trip_id)
 
     def _clean_reply(self, reply: ConciergeReply, trip_id: Optional[str]) -> ConciergeReply:

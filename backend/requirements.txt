@@ -10,3 +10,5 @@ sentry-sdk[fastapi]==2.73.0
 cryptography==50.0.1
 playwright==1.64.0
 weasyprint==70.0
+pillow>=10
+numpy>=1.26

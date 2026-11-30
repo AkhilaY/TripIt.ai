@@ -276,7 +276,32 @@ def extract_frames(video: Path, workdir: Path, settings: Settings) -> list[tuple
         check=False,
     )
     frames = sorted(frames_dir.glob("frame_*.jpg"))
-    return [(i * interval, path) for i, path in enumerate(frames)]
+    return distinct_frames([(i * interval, path) for i, path in enumerate(frames)])
+
+
+def distinct_frames(frames: list[tuple[float, Path]], changed: float = 0.015) -> list[tuple[float, Path]]:
+    """Drops frames that look the same as the last one kept (a held shot, a talking head), so Claude isn't sent the
+    same picture twice. Careful by design: a frame is dropped only when under 1.5% of it changed, and a new line
+    of on-screen text (a place's name) changes more than that, so no place is lost."""
+    try:
+        import numpy as np
+        from PIL import Image
+    except ImportError:
+        return frames
+    kept: list[tuple[float, Path]] = []
+    last = None
+    for t, path in frames:
+        try:
+            with Image.open(path) as im:
+                small = np.asarray(im.convert("L").resize((96, 96)), dtype=np.int16)
+        except Exception:
+            kept.append((t, path))
+            continue
+        if last is not None and float((abs(small - last) > 24).mean()) < changed:
+            continue
+        kept.append((t, path))
+        last = small
+    return kept
 
 
 def probe_duration(video: Path) -> Optional[float]:

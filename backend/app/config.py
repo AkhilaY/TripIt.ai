@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     # model than planning. Empty uses claude_model and claude_effort.
     import_model: str = ""
     import_effort: str = ""
+    # Everything else (packing lists, edits, menus, bookings, the concierge, day notes): Sonnet does these as
+    # well as Opus at half the price. Empty uses claude_model. Planning keeps claude_model.
+    support_model: str = "claude-sonnet-5-5"
     # Edits mix your saved places with ones recommended by travel and food publications, found with Claude's
     # web search (about $10 per 1,000 searches, a few per refresh; edits refresh at most once a day per trip).
     edits_web: bool = True

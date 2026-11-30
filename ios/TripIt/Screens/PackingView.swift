@@ -367,6 +367,7 @@ struct PackingView: View {
     }
 
     private func make(_ body: [String: Any?]) async {
+        guard await AIConsent.shared.ensure() else { return }
         making = true
         defer { making = false }
         do { list = try await API.shared.post("/v1/trips/\(tripId)/packing", body) } catch { store.fail(error) }

@@ -80,7 +80,7 @@ struct DayBookings {
     /// A stop's time: its exact time, else its part of the day.
     static func minutes(for place: Place) -> Int? {
         if let t = minutes(place.startTime) { return t }
-        return ["morning": 9 * 60, "afternoon": 13 * 60, "evening": 19 * 60, "night": 21 * 60][place.timeOfDay ?? ""]
+        return ["morning": 9 * 60, "lunch": 12 * 60 + 30, "afternoon": 15 * 60, "dinner": 19 * 60 + 30, "evening": 18 * 60, "night": 21 * 60][place.timeOfDay ?? ""]
     }
 }
 

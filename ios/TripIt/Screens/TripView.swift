@@ -49,7 +49,10 @@ struct TripView: View {
             ForEach(modes(trip), id: \.self) { Text($0.capitalized).tag($0) }
         }
         .pickerStyle(.segmented)
-        let top = AnyView(VStack(spacing: 12) { TripHeaderCard(trip: trip); TripSuggestions(trip: trip); picker })
+        let top = AnyView(VStack(spacing: 12) {
+            if trip.id == store.sampleTripId { SampleBanner { Task { await store.removeSample(); dismiss() } } }
+            TripHeaderCard(trip: trip); TripSuggestions(trip: trip); picker
+        })
         Group {
             switch mode {
             case "plan": TripPlan(trip: trip, sheet: $sheet, librarySheet: $librarySheet, top: top)

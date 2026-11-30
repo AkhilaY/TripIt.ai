@@ -218,6 +218,7 @@ struct AddPlaceSheet: View {
     }
 
     private func addMapLink() async {
+        guard await AIConsent.shared.ensure() else { return }
         busy = true
         do {
             let result: AddPlaceResult = try await API.shared.post("/v1/places/from-link", ["url": text, "trip_id": tripId, "folder_id": request.folderId])

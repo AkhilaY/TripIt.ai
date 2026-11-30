@@ -360,6 +360,7 @@ struct BookingSheet: View {
     }
 
     private func read(text: String?, images: [String]) async {
+        guard await AIConsent.shared.ensure() else { return }
         reading = true
         defer { reading = false }
         do {

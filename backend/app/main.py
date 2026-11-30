@@ -33,7 +33,7 @@ from .lounges import LoungeService
 from . import tripcheck
 from .schedule import day_times
 from .exports import ExportError, ics, kml, schedule
-from . import cityphotos, tripdoc
+from . import cityphotos, sample, tripdoc
 from .cityphotos import CityPhotos
 from .geocode import GooglePlacesGeocoder, NoGeocoder, clean_website, make_geocoder
 from .jobs import JobStore
@@ -83,6 +83,7 @@ from .models import (
     MenuUploadRequest,
     PlaceMenu,
     MoveRequest,
+    AIConsentBody,
     PackingCategories,
     PackingItemInput,
     PackingList,
@@ -289,6 +290,20 @@ async def authenticate(
 
 
 Auth = Depends(authenticate)
+
+
+AI_CONSENT_KEY = "ai_consent"
+
+
+def _require_ai_consent(request: Request) -> None:
+    """Features that send your posts, screenshots or plans to Anthropic need your OK first (App Store 5.1.2).
+    The app asks once and retries; the server key (the owner's) is always allowed."""
+    user = getattr(request.state, "user", None)
+    if user is not None and not _db(request).get_setting(AI_CONSENT_KEY):
+        raise HTTPException(status_code=428, detail="ai_consent_required")
+
+
+AIConsent = Depends(_require_ai_consent)
 
 
 def _me(request: Request) -> User:
@@ -824,7 +839,7 @@ async def config(request: Request, settings: Annotated[Settings, Depends(get_set
 # ---------- Imports (jobs) ----------
 
 
-@app.post("/v1/jobs", response_model=Job, status_code=202, dependencies=[Auth])
+@app.post("/v1/jobs", response_model=Job, status_code=202, dependencies=[Auth, AIConsent])
 async def create_job(body: CreateJobRequest, request: Request) -> Job:
     # The iOS Shortcut may send the link in either field, wrapped in caption text.
     url = find_url(body.url) or find_url(body.shared_text or "") or body.url.strip()
@@ -873,7 +888,7 @@ def _decode_images(items: list[str]) -> list[bytes]:
     return images
 
 
-@app.post("/v1/jobs/screenshots", response_model=Job, status_code=202, dependencies=[Auth])
+@app.post("/v1/jobs/screenshots", response_model=Job, status_code=202, dependencies=[Auth, AIConsent])
 async def create_screenshot_job(body: ScreenshotJobRequest, request: Request) -> Job:
     """Finds places in screenshots (of a post, map or article) instead of a reel link."""
     images = _decode_images(body.images)
@@ -901,7 +916,7 @@ async def get_job(job_id: str, request: Request) -> Job:
     return job
 
 
-@app.post("/v1/jobs/{job_id}/retry", response_model=Job, dependencies=[Auth])
+@app.post("/v1/jobs/{job_id}/retry", response_model=Job, dependencies=[Auth, AIConsent])
 async def retry_job(job_id: str, request: Request) -> Job:
     store = request.app.state.store
     job = store.get(job_id)
@@ -971,7 +986,7 @@ async def keep_suggestion(trip_id: str, place_id: str, request: Request) -> Trip
     return _trip_or_404(request, trip_id)
 
 
-@app.post("/v1/trips/{trip_id}/suggest", response_model=TripDetail, dependencies=[Auth])
+@app.post("/v1/trips/{trip_id}/suggest", response_model=TripDetail, dependencies=[Auth, AIConsent])
 async def suggest_for_trip(trip_id: str, request: Request) -> TripDetail:
     """Adds a few suggestions to the trip's quiet days (days with fewer than three stops)."""
     trip = _trip_or_404(request, trip_id)
@@ -1114,7 +1129,7 @@ async def delete_trip(trip_id: str, request: Request) -> Response:
     return Response(status_code=204)
 
 
-@app.post("/v1/trips/{trip_id}/plan", response_model=TripDetail, dependencies=[Auth])
+@app.post("/v1/trips/{trip_id}/plan", response_model=TripDetail, dependencies=[Auth, AIConsent])
 async def plan_trip(trip_id: str, body: PlanTripRequest, request: Request) -> TripDetail:
     trip = _trip_or_404(request, trip_id)
     if not trip.places:
@@ -1175,7 +1190,7 @@ async def fit_unplanned(trip_id: str, request: Request) -> TripDetail:
     return _trip_or_404(request, trip_id)
 
 
-@app.post("/v1/trips/{trip_id}/tidy", response_model=TripDetail, dependencies=[Auth])
+@app.post("/v1/trips/{trip_id}/tidy", response_model=TripDetail, dependencies=[Auth, AIConsent])
 async def tidy_trip(trip_id: str, body: TidyRequest, request: Request) -> TripDetail:
     """Optional AI pass over a hand-built itinerary: orders stops, suggests times, follows an instruction."""
     _trip_or_404(request, trip_id)
@@ -1268,7 +1283,7 @@ async def discover_photo(request: Request, settings: Annotated[Settings, Depends
     return Response(r.content, media_type=r.headers.get("content-type", "image/jpeg"), headers={"Cache-Control": "private, max-age=86400"})
 
 
-@app.post("/v1/trips/{trip_id}/booking-needs", response_model=TripDetail, dependencies=[Auth])
+@app.post("/v1/trips/{trip_id}/booking-needs", response_model=TripDetail, dependencies=[Auth, AIConsent])
 async def check_booking_needs(trip_id: str, request: Request) -> TripDetail:
     """Marks which places need a reservation or tickets (once per place; Claude's best judgement)."""
     trip = _trip_or_404(request, trip_id)
@@ -1319,7 +1334,7 @@ async def get_packing(trip_id: str, request: Request) -> Optional[PackingList]:
     return request.app.state.packing.get(trip_id)
 
 
-@app.post("/v1/trips/{trip_id}/packing", response_model=PackingList, dependencies=[Auth])
+@app.post("/v1/trips/{trip_id}/packing", response_model=PackingList, dependencies=[Auth, AIConsent])
 async def make_packing(trip_id: str, request: Request, body: Optional[PackingRequest] = None) -> PackingList:
     """Writes (or rewrites) the list from the trip's days, stops, weather and the person's taste. Items they
     added stay, and ticked items stay ticked."""
@@ -1456,7 +1471,7 @@ async def booking_lounges(trip_id: str, booking_id: str, request: Request, refre
     return await request.app.state.lounges.lookup(booking.origin, refresh)
 
 
-@app.post("/v1/trips/{trip_id}/bookings/read", response_model=list[BookingDraft], dependencies=[Auth])
+@app.post("/v1/trips/{trip_id}/bookings/read", response_model=list[BookingDraft], dependencies=[Auth, AIConsent])
 async def read_bookings(trip_id: str, body: ReadBookingsRequest, request: Request) -> list[BookingDraft]:
     """Reads flights, stays and reservations from pasted text or screenshots. Nothing is saved: the app shows
     the result for the person to check, then saves each booking with POST /v1/trips/{id}/bookings."""
@@ -1753,6 +1768,37 @@ async def shared_export(token: str, fmt: str, request: Request) -> Response:
 # ---------- Trip documents and city photos ----------
 
 
+
+
+@app.get("/v1/me/ai-consent", dependencies=[Auth])
+async def get_ai_consent(request: Request) -> dict:
+    user = getattr(request.state, "user", None)
+    return {"granted": user is None or bool(_db(request).get_setting(AI_CONSENT_KEY))}
+
+
+@app.put("/v1/me/ai-consent", dependencies=[Auth])
+async def set_ai_consent(body: AIConsentBody, request: Request) -> dict:
+    _db(request).set_setting(AI_CONSENT_KEY, body.granted)
+    return {"granted": body.granted}
+
+
+@app.get("/v1/sample", dependencies=[Auth])
+async def get_sample(request: Request) -> Optional[dict]:
+    """The sample trip a new account can start with, if it has one."""
+    return sample.get(_db(request))
+
+
+@app.post("/v1/sample", dependencies=[Auth])
+async def make_sample(request: Request) -> dict:
+    return sample.create(_db(request))
+
+
+@app.delete("/v1/sample", status_code=204, dependencies=[Auth])
+async def remove_sample(request: Request) -> Response:
+    sample.remove(_db(request))
+    return Response(status_code=204)
+
+
 def _require_plus(request: Request) -> None:
     user = getattr(request.state, "user", None)  # None: the server key, which is the owner's
     if user is not None and _plan(request, user).plan != "plus":
@@ -1901,7 +1947,7 @@ async def _with_scene_photos(request: Request, edits: TripEdits) -> TripEdits:
     return edits
 
 
-@app.post("/v1/trips/{trip_id}/edits", response_model=TripEdits, dependencies=[Auth])
+@app.post("/v1/trips/{trip_id}/edits", response_model=TripEdits, dependencies=[Auth, AIConsent])
 async def curate_trip(trip_id: str, request: Request, wait: bool = False) -> TripEdits:
     """(Re)curates the trip's edits: your saved places in its city mixed with places travel and food publications
     recommend. Researching takes a minute, so this starts it in the background and returns the current edits with
@@ -1938,7 +1984,7 @@ async def bookmark_edit(trip_id: str, edit_id: str, request: Request) -> Folder:
     return _db(request).get_folder(folder_id)
 
 
-@app.post("/v1/concierge", response_model=ConciergeReply, dependencies=[Auth])
+@app.post("/v1/concierge", response_model=ConciergeReply, dependencies=[Auth, AIConsent])
 async def concierge(body: ConciergeRequest, request: Request) -> ConciergeReply:
     _feature("concierge")
     if body.trip_id:
@@ -1949,7 +1995,7 @@ async def concierge(body: ConciergeRequest, request: Request) -> ConciergeReply:
         raise _claude_http(e)
 
 
-@app.post("/v1/trips/{trip_id}/days/{day}/briefing", response_model=DayBriefing, dependencies=[Auth])
+@app.post("/v1/trips/{trip_id}/days/{day}/briefing", response_model=DayBriefing, dependencies=[Auth, AIConsent])
 async def day_briefing(trip_id: str, day: int, body: BriefingRequest, request: Request) -> DayBriefing:
     trip = _trip_or_404(request, trip_id)
     try:
@@ -2067,7 +2113,7 @@ async def add_place(body: AddPlaceRequest, request: Request, response: Response)
     return AddPlaceResult(place=place, created=created)
 
 
-@app.post("/v1/places/from-link", response_model=AddPlaceResult, status_code=201, dependencies=[Auth])
+@app.post("/v1/places/from-link", response_model=AddPlaceResult, status_code=201, dependencies=[Auth, AIConsent])
 async def add_place_from_link(body: AddFromLinkRequest, request: Request, response: Response) -> AddPlaceResult:
     """Adds the place from a Google Maps or Apple Maps link."""
     if body.trip_id and not _db(request).get_trip(body.trip_id):
@@ -2169,7 +2215,7 @@ async def find_reservation_link(place_id: str, request: Request) -> Place:
     return _db(request).get_place(place_id)
 
 
-@app.post("/v1/places/{place_id}/menu/upload", response_model=PlaceMenu, dependencies=[Auth])
+@app.post("/v1/places/{place_id}/menu/upload", response_model=PlaceMenu, dependencies=[Auth, AIConsent])
 async def upload_menu(place_id: str, body: MenuUploadRequest, request: Request) -> PlaceMenu:
     """Reads a menu from photos or PDFs the person adds, for places whose website the server can't read."""
     place = _place_or_404(request, place_id)
@@ -2204,7 +2250,7 @@ async def get_menu(place_id: str, request: Request) -> PlaceMenu:
     return request.app.state.menus.stored(place_id)
 
 
-@app.post("/v1/places/{place_id}/menu", response_model=PlaceMenu, dependencies=[Auth])
+@app.post("/v1/places/{place_id}/menu", response_model=PlaceMenu, dependencies=[Auth, AIConsent])
 async def find_menu(place_id: str, request: Request, body: Optional[MenuRequest] = None) -> PlaceMenu:
     """Looks for the menu on the place's website (then, if allowed, in its Google photos) and saves it."""
     _feature("menus")
@@ -2278,7 +2324,7 @@ async def list_reels(request: Request) -> list[Reel]:
 
 
 # Stateless planner kept for the native iOS app.
-@app.post("/v1/itineraries", response_model=PlanResult, dependencies=[Auth])
+@app.post("/v1/itineraries", response_model=PlanResult, dependencies=[Auth, AIConsent])
 async def plan_itinerary(body: PlanRequest, request: Request) -> PlanResult:
     try:
         return await request.app.state.claude.plan_itinerary(body)

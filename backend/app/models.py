@@ -488,6 +488,10 @@ class PackingStart(BaseModel):
     copy_from: Optional[str] = None  # another trip's id
 
 
+class AIConsentBody(BaseModel):
+    granted: bool
+
+
 class PackingCategories(BaseModel):
     """The list's categories in order. Renames move their items; a category left out sends its items to Other.
     Kept as your categories for the next trip's list too."""

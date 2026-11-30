@@ -2922,7 +2922,9 @@ def signup(client, email, invite, password="correct horse"):
     r = client.post("/v1/auth/signup", json={"email": email, "password": password, "invite": invite})
     client.cookies.clear()
     assert r.status_code == 201, r.text
-    return {"Authorization": f"Bearer {r.json()['token']}"}
+    headers = {"Authorization": f"Bearer {r.json()['token']}"}
+    client.put("/v1/me/ai-consent", json={"granted": True}, headers=headers)  # agreed to AI reading, as the app asks
+    return headers
 
 
 def test_first_account_claims_existing_data_then_invites_only(client):
@@ -3724,3 +3726,24 @@ def test_packing_categories_and_cities(client):
     client.messages.outputs[PackingResult] = PackingResult(items=[draft("Jumper", "clothes")], notes=None)
     fresh = client.post(f"/v1/trips/{other}/packing", json={}, headers=H).json()
     assert fresh["categories"][:2] == ["Ski day", "Outfits"] and fresh["items"][0]["group"] == "Outfits"
+
+
+def test_ai_needs_consent_and_sample_trip(client):
+    owner = signup(client, "me@x.com", "secret")
+    client.put("/v1/me/ai-consent", json={"granted": False}, headers=owner)
+    assert client.get("/v1/me/ai-consent", headers=owner).json() == {"granted": False}
+    r = client.post("/v1/jobs", json={"url": "https://www.tiktok.com/@a/video/1"}, headers=owner)
+    assert r.status_code == 428 and r.json()["detail"] == "ai_consent_required"
+    client.put("/v1/me/ai-consent", json={"granted": True}, headers=owner)
+    assert client.post("/v1/jobs", json={"url": "https://www.tiktok.com/@a/video/1"}, headers=owner).status_code == 202
+
+    assert client.get("/v1/sample", headers=owner).json() is None
+    made = client.post("/v1/sample", headers=owner).json()
+    assert client.post("/v1/sample", headers=owner).json() == made  # only once
+    trip = client.get(f"/v1/trips/{made['trip_id']}", headers=owner).json()
+    assert trip["city"] == "Lisbon" and trip["day_count"] == 3 and len(trip["places"]) == 9
+    assert sum(1 for p in trip["places"] if p["day_number"]) == 8 and trip["bookings"][0]["kind"] == "hotel"
+    assert client.delete("/v1/sample", headers=owner).status_code == 204
+    assert client.get(f"/v1/trips/{made['trip_id']}", headers=owner).status_code == 404
+    assert not any(p["city"] == "Lisbon" for p in client.get("/v1/places", headers=owner).json())
+    assert client.get("/v1/sample", headers=owner).json() is None

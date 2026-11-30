@@ -70,6 +70,7 @@ struct MainTabs: View {
                 .tint(Theme.accent)
         }
         .modifier(AddMenu(adding: $adding, store: store, router: router))
+        .modifier(Onboarding(store: store, router: router))
         .sheet(item: $router.bookingRequest) { request in
             BookingSheet(request: request)
                 .environment(router).environment(store)

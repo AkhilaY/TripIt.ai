@@ -75,6 +75,7 @@ final class ShareModel: ObservableObject {
         case done(places: Int, again: Bool)
         case background  // still going after a while; it finishes on its own
         case upgrade(String)
+        case consent  // AI reading not allowed yet: ask here, then save
         case error(String)
     }
 
@@ -88,7 +89,22 @@ final class ShareModel: ObservableObject {
     var onFinish: () -> Void = {}
     var openApp: (URL) -> Void = { _ in }
 
+    private var items: [NSExtensionItem] = []
+
+    /// Allowed from the share sheet: saved, then the post is sent again.
+    func allowAI() async {
+        guard let token = SessionStore.token else { return }
+        var request = Self.request("v1/me/ai-consent", token: token)
+        request.httpMethod = "PUT"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["granted": true])
+        _ = try? await URLSession.shared.data(for: request)
+        phase = .working
+        await handle(items: items)
+    }
+
     func handle(items: [NSExtensionItem]) async {
+        self.items = items
         let (url, text) = await Self.loadLink(from: items)
         guard let url else {
             phase = .error("There's no link to save here. Share a TikTok, Instagram or YouTube post, or a map link.")
@@ -112,6 +128,8 @@ final class ShareModel: ObservableObject {
         } catch ShareError.signedOut {
             SessionStore.clear()
             phase = .error("You've been signed out. Open Travel Edit, sign in, then share again.")
+        } catch ShareError.consent {
+            withAnimation(.spring(duration: 0.45)) { phase = .consent }
         } catch ShareError.upgrade(let message) {
             Self.keepForLater(url)
             withAnimation(.spring(duration: 0.45)) { phase = .upgrade(message) }
@@ -171,7 +189,7 @@ final class ShareModel: ObservableObject {
         UserDefaults(suiteName: AppConfig.appGroupID)?.set(url.absoluteString, forKey: "pendingUpgradeLink")
     }
 
-    enum ShareError: Error { case signedOut, server, upgrade(String) }
+    enum ShareError: Error { case signedOut, server, upgrade(String), consent }
 
     private static func request(_ path: String, token: String) -> URLRequest {
         var request = URLRequest(url: AppConfig.baseURL.appendingPathComponent(path))
@@ -196,6 +214,7 @@ final class ShareModel: ObservableObject {
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 || status == 403 { throw ShareError.signedOut }
+        if status == 428 { throw ShareError.consent }
         if status == 402 {
             let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["detail"] as? String
             throw ShareError.upgrade(detail ?? "You've used this month's free video saves. Upgrade to Plus for unlimited saves.")
@@ -305,6 +324,7 @@ struct ShareView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     switch model.phase {
                     case .upgrade(let message): upgrade(message)
+                    case .consent: consent
                     case .error(let message): failure(message)
                     default: progress
                     }
@@ -402,6 +422,23 @@ struct ShareView: View {
                 perk("photo.on.rectangle", "Screenshots and map links stay free")
             }
             Button { model.upgrade() } label: { Text("Upgrade to Plus") }
+                .buttonStyle(PillStyle(filled: true))
+            Button { model.onFinish() } label: { Text("Not now") }
+                .buttonStyle(PillStyle(filled: false))
+        }
+        .transition(.opacity)
+    }
+
+    // MARK: AI reading
+
+    private var consent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Image(systemName: "sparkles").font(.system(size: 30)).foregroundStyle(Palette.gold)
+            Text("Reading your posts with AI").font(jost(.title2))
+            Text("To find the places in this post, The Travel Edit sends its link, caption, transcript and a few frames to Anthropic's Claude, an AI service. Your name and email aren't sent, and Anthropic doesn't train on it.")
+                .font(jost(.body)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("You can change this any time in Profile.").font(jost(.footnote)).foregroundStyle(.secondary)
+            Button { Task { await model.allowAI() } } label: { Text("Allow and save") }
                 .buttonStyle(PillStyle(filled: true))
             Button { model.onFinish() } label: { Text("Not now") }
                 .buttonStyle(PillStyle(filled: false))

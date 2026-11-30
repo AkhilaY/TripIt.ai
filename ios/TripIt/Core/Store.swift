@@ -79,7 +79,36 @@ final class Store {
 
     func fail(_ error: Error) {
         if error is CancellationError { return }
+        if let e = error as? APIError, e.status == 428 {  // AI reading not allowed yet: ask, then it can be tried again
+            Task { if await AIConsent.shared.ensure() { show("Thanks. Try that again now.") } }
+            return
+        }
         show(error.localizedDescription, error: true)
+    }
+
+    /// The sample trip a new account can explore (and remove).
+    var sampleTripId: String?
+    struct Sample: Codable { var tripId: String; var placeIds: [String] }
+
+    func loadSample() async {
+        let found: Sample?? = try? await api.get("/v1/sample", as: Sample?.self)
+        sampleTripId = found.flatMap { $0 }?.tripId
+    }
+
+    func makeSample() async -> String? {
+        guard let s: Sample = try? await api.post("/v1/sample", [:]) else { return nil }
+        sampleTripId = s.tripId
+        await reloadPlaces()
+        await reloadTrips()
+        return s.tripId
+    }
+
+    func removeSample() async {
+        _ = try? await api.call("DELETE", "/v1/sample")
+        sampleTripId = nil
+        await reloadPlaces()
+        await reloadTrips()
+        show("Sample removed")
     }
 
     /// Deletes a place with a few seconds to undo, instead of asking first: it disappears now and is deleted on
@@ -125,6 +154,8 @@ final class Store {
             await EventSync.shared.sync(saved)
             home = (try? await h) ?? home
             await loadPlan()
+            await AIConsent.shared.load()
+            await loadSample()
             loaded = true
             error = nil
             saveSnapshot()
@@ -226,6 +257,7 @@ final class Store {
     }
 
     func importLink(_ text: String) async throws {
+        guard await AIConsent.shared.ensure() else { throw CancellationError() }
         let job: Job
         do {
             job = try await api.post("/v1/jobs", ["url": text, "shared_text": text])
@@ -239,6 +271,7 @@ final class Store {
     }
 
     func importScreenshots(_ jpegs: [Data], note: String?) async throws {
+        guard await AIConsent.shared.ensure() else { throw CancellationError() }
         let images = jpegs.map { "data:image/jpeg;base64,\($0.base64EncodedString())" }
         let job: Job = try await api.post("/v1/jobs/screenshots", ["images": images, "note": note])
         jobs.insert(job, at: 0)

@@ -111,6 +111,12 @@ struct ProfileView: View {
                 group("About") {
                     Link(destination: AppConfig.baseURL.appendingPathComponent("support")) { row("questionmark.circle", "Help & support", nil, chevron: true) }
                     divider
+                    Toggle(isOn: Binding(get: { AIConsent.shared.granted == true }, set: { v in Task { await AIConsent.shared.set(v) } })) {
+                        row("sparkles", "AI reading", "Sends posts, screenshots and booking emails to Anthropic to find places and details")
+                    }
+                    .tint(Theme.teal)
+                    .padding(.trailing, 16)
+                    divider
                     Link(destination: AppConfig.baseURL.appendingPathComponent("privacy")) { row("hand.raised", "Privacy Policy", nil, chevron: true) }
                     divider
                     Link(destination: AppConfig.baseURL.appendingPathComponent("terms")) { row("doc.text", "Terms of Use", nil, chevron: true) }

@@ -18,10 +18,10 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                top
+                band
                 sections
+                    .padding(.horizontal, 20)
             }
-            .padding(.horizontal, 20)
             .padding(.bottom, 40)
         }
         .background(Theme.background.ignoresSafeArea())
@@ -47,23 +47,29 @@ struct HomeView: View {
 
     // MARK: Board, pass, wallet, your city
 
-    /// The date, the greeting and, when a trip is coming, how many days to go on a departure board.
-    private var top: some View {
+    static let ink = Color(red: 0.102, green: 0.090, blue: 0.078)  // the band behind the greeting and passes
+
+    /// The top of Home, like a departures board: the date, the greeting with your name, then your trips as passes,
+    /// on a near-black band from edge to edge.
+    private var band: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text([Self.today.string(from: Date()), headerCity].compactMap { $0 }.joined(separator: " · ").uppercased())
-                    .font(Theme.text(.caption2, weight: .medium)).kerning(1.8).foregroundStyle(Theme.secondary)
+                    .font(Theme.text(.caption2, weight: .medium)).kerning(1.6).foregroundStyle(.white.opacity(0.6))
+                    .lineLimit(1)
                 Spacer()
-                ProfileButton()
+                ProfileButton(onPhoto: true)
             }
-            HStack(alignment: .bottom) {
-                Text(greeting.replacingOccurrences(of: ", ", with: ",\n")).font(Theme.serif(30)).foregroundStyle(Theme.label)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 12)
+            Text(greeting).font(Theme.serif(30)).foregroundStyle(.white)
+                .lineLimit(2).minimumScaleFactor(0.75)
+                .padding(.top, 4)
+                .accessibilityAddTraits(.isHeader)
+            if store.loaded {
+                pass.padding(.top, 18)
             }
-            .padding(.top, 8)
         }
-        .padding(.top, 8)
+        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 22)
+        .background(Self.ink)
     }
 
     @ViewBuilder private var sections: some View {
@@ -80,7 +86,6 @@ struct HomeView: View {
             if store.saved.isEmpty && store.realTrips.isEmpty {
                 GetStartedCard().padding(.top, 20)
             }
-            pass.padding(.top, 8)
             if let active = store.activeTrip {
                 TravelHome(trip: active.trip, day: active.day)
             }
@@ -93,6 +98,12 @@ struct HomeView: View {
     @ViewBuilder private var pass: some View {
         let trips = (store.activeTrip.map { [$0.trip] } ?? []) + store.upcomingTrips.filter { $0.id != store.activeTrip?.trip.id }
         if !trips.isEmpty {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Your trips").font(Theme.serif(18)).foregroundStyle(.white)
+                Spacer()
+                if trips.count > 1 { Text("\(trips.count)").font(Theme.text(.footnote)).foregroundStyle(.white.opacity(0.6)) }
+            }
+            .padding(.bottom, 10)
             // Every trip ahead, soonest first: swipe across them.
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 12) {
@@ -101,7 +112,6 @@ struct HomeView: View {
                                               stops: trip.stops, bookings: store.bookings.filter { $0.tripId == trip.id })
                         BoardingPass(info: info) { router.push(.trip(id: trip.id)) }
                             .containerRelativeFrame(.horizontal) { width, _ in width - (trips.count > 1 ? 56 : 40) }
-                            .padding(.vertical, 12)
                     }
                 }
                 .scrollTargetLayout()
@@ -112,14 +122,15 @@ struct HomeView: View {
             .sensoryFeedback(.selection, trigger: trips.count)
         } else if !store.saved.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("WHERE TO NEXT?").font(Theme.text(.caption2, weight: .medium)).kerning(2).foregroundStyle(Theme.secondary)
-                Text("Turn the places you've saved into a trip, day by day.").font(Theme.serif(22)).foregroundStyle(Theme.label)
+                Text("WHERE TO NEXT?").font(Theme.text(.caption2, weight: .medium)).kerning(2).foregroundStyle(.white.opacity(0.6))
+                Text("Turn your saves into a trip.").font(Theme.serif(22)).foregroundStyle(.white)
                 Button { sheet = .newTrip([], nil) } label: { Text("Plan a trip") }
                     .buttonStyle(PrimaryButtonStyle(compact: true)).fixedSize().padding(.top, 8)
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .environment(\.colorScheme, .dark)  // the button reads on the dark band
         }
     }
 

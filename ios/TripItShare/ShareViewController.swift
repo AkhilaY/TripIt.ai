@@ -267,7 +267,7 @@ private enum Palette {
     static let accentInk = Color(light: .white, dark: ink)  // text on an accent button
 }
 
-/// Jost (bundled, as in the app) at a system text style's size; `.medium` for buttons.
+/// Albert Sans (bundled, as in the app) at a system text style's size; `.medium` for buttons.
 private func jost(_ style: Font.TextStyle, medium: Bool = false) -> Font {
     let size: CGFloat = switch style {
     case .largeTitle: 34
@@ -283,7 +283,7 @@ private func jost(_ style: Font.TextStyle, medium: Bool = false) -> Font {
     case .caption2: 11
     @unknown default: 17
     }
-    return .custom(medium ? "Jost-Medium" : "Jost-Regular", size: size, relativeTo: style)
+    return .custom(medium ? "AlbertSans-SemiBold" : "AlbertSans-Regular", size: size, relativeTo: style)
 }
 
 /// The design's 56 pt pills: ink with white words, or outlined in ink.
@@ -313,7 +313,7 @@ struct ShareView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("THE TRAVEL EDIT").font(.custom("Jost-Regular", size: 13, relativeTo: .footnote)).kerning(3.4)
+                Text("THE TRAVEL EDIT").font(.custom("AlbertSans-Medium", size: 13, relativeTo: .footnote)).kerning(3.4)
                     .accessibilityLabel("The Travel Edit")
                 Spacer()
                 Button(closeLabel) { model.onFinish() }.font(jost(.body)).tint(Palette.accent)

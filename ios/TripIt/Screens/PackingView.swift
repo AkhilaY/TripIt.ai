@@ -100,7 +100,7 @@ struct PackingView: View {
             }
         } footer: {
             if trip?.startDate == nil {
-                Text("Add a start date to your trip and the list it makes for you uses the weather too.")
+                EmptyView()
             }
         }
     }
@@ -267,8 +267,8 @@ struct PackingView: View {
                 .padding(.horizontal, 20)
             }
             Text(days.allSatisfy { $0.source == "typical" }
-                 ? "Too far ahead for a forecast: these are last year's conditions on the same dates."
-                 : "Forecast. It can change, so check again before you pack.")
+                 ? "Last year on these dates"
+                 : "Forecast")
                 .font(Theme.text(.footnote)).foregroundStyle(Theme.tertiary).padding(.horizontal, 20)
         }
         .padding(.vertical, 4)
@@ -424,7 +424,7 @@ private struct AddPackingItem: View {
                         ForEach(cities, id: \.self) { c in
                             Toggle(c, isOn: Binding(get: { only.contains(c) }, set: { if $0 { only.insert(c) } else { only.remove(c) } }))
                         }
-                    } header: { Text("Only for") } footer: { Text("Leave them all off when it's for the whole trip.") }
+                    } header: { Text("Only for") }
                 }
             }
             .tripBackground()
@@ -491,7 +491,7 @@ private struct PackingCategoriesEditor: View {
                         Label("Add a category", systemImage: "plus")
                     }
                 } footer: {
-                    Text("Drag to reorder. Swipe to delete: its things move to Other. Your categories are used for your next trip too.")
+                    Text("Deleted categories move their things to Other.")
                 }
             }
             .environment(\.editMode, .constant(.active))
@@ -559,7 +559,7 @@ private struct ImportPackingList: View {
                             }
                         }
                 } footer: {
-                    Text("Bullets, checkboxes and numbers are tidied away, and each thing goes in the right group.")
+                    EmptyView()
                 }
                 if !others.isEmpty {
                     Section {

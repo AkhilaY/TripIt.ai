@@ -70,7 +70,6 @@ struct ProfileView: View {
                         icon("bell")
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Notifications").font(Theme.text(.body)).foregroundStyle(Theme.label)
-                            Text("Saves finished, trip invites and trip reminders").font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
                         }
                         Spacer(minLength: 8)
                         Toggle("Import notifications", isOn: Binding(get: { notifications == .authorized }, set: { on in
@@ -92,8 +91,6 @@ struct ProfileView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Trip reminders").font(Theme.text(.body)).foregroundStyle(Theme.label)
-                                Text("A week before, the night before, airport time and each morning's plan")
-                                    .font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
                             }
                             Spacer(minLength: 8)
                             Toggle("Trip reminders", isOn: Binding(get: { tripReminders }, set: { tripReminders = $0; store.scheduleReminders() }))
@@ -127,7 +124,7 @@ struct ProfileView: View {
                     Link(destination: AppConfig.baseURL.appendingPathComponent("support")) { row("questionmark.circle", "Help & support", nil, chevron: true) }
                     divider
                     Toggle(isOn: Binding(get: { AIConsent.shared.granted == true }, set: { v in Task { await AIConsent.shared.set(v) } })) {
-                        row("sparkles", "AI reading", "Sends posts, screenshots and booking emails to Anthropic to find places and details")
+                        row("sparkles", "AI reading", nil)
                     }
                     .tint(Theme.teal)
                     .padding(.trailing, 16)
@@ -270,7 +267,7 @@ private struct FeedbackSheet: View {
                         .lineLimit(6...14)
                         .focused($focused)
                 } footer: {
-                    Text("Goes straight to the team with your email, so we can reply.")
+                    EmptyView()
                 }
                 if let error { Text(error).foregroundStyle(Theme.danger) }
             }

@@ -438,7 +438,7 @@ struct CalendarSyncSheet: View {
                             store.show("Link copied")
                         } label: { Label("Copy link for Outlook or another app", systemImage: "link") }
                     } footer: {
-                        Text("New events, bookings and plans keep flowing in. Apple Calendar refreshes on its own schedule; Google can take a few hours. This link is private: anyone who has it can see your calendar.")
+                        EmptyView()
                     }
                     Section {
                         Button("Turn off this link", role: .destructive) { Task { await turnOff() } }
@@ -451,7 +451,7 @@ struct CalendarSyncSheet: View {
                         }
                         .disabled(working)
                     } footer: {
-                        Text("To add just one event, tap the calendar button next to it instead.")
+                        EmptyView()
                     }
                 }
             }

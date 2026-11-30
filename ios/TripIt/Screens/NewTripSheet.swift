@@ -148,9 +148,6 @@ struct NewTripSheet: View {
                 }
             } header: {
                 Text("Cities, in order (optional)")
-            } footer: {
-                Text(stops.count > 1 ? "Swipe to remove a city; each gets its own days, in this order."
-                     : "Pick one or more, or none: you can add places from anywhere later.")
             }
             .sensoryFeedback(.selection, trigger: stops.count)
             Section {
@@ -228,18 +225,14 @@ struct NewTripSheet: View {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Already booked anything?").font(Theme.serif(26)).foregroundStyle(Theme.label)
-                    Text("Add it and it goes on your plan, on its day. Its cities and dates can fill in what you left out.")
-                        .font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary)
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
             }
             Section {
-                bookedRow("airplane", "Add a flight", "Flight number and times, every leg") { create(then: .flight) }
-                bookedRow("bed.double.fill", "Add a stay", "Hotel, apartment or house") { create(then: .hotel) }
-                bookedRow("doc.text.viewfinder", "From a screenshot", "Of a confirmation email or app") { create(then: .other) }
-            } footer: {
-                Text("Nothing yet? Create the trip; you can add bookings any time from the trip.")
+                bookedRow("airplane", "Add a flight", "Every leg") { create(then: .flight) }
+                bookedRow("bed.double.fill", "Add a stay", "Hotel or rental") { create(then: .hotel) }
+                bookedRow("doc.text.viewfinder", "From a screenshot", "We read it for you") { create(then: .other) }
             }
             Section {
                 if let error { Text(error).font(Theme.text(.footnote)).foregroundStyle(Theme.danger) }

@@ -261,9 +261,9 @@ struct BookingSheet: View {
                     VStack(alignment: .leading, spacing: 12) {
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                             PhotosPicker(selection: $shots, maxSelectionCount: 6, matching: .images) {
-                                tile("photo.on.rectangle", "Screenshot", "We read it", dark: true)
+                                tile("photo.on.rectangle", "Screenshot", nil)
                             }
-                            Button { path.append(.paste) } label: { tile("doc.plaintext", "Paste text", "From an email") }
+                            Button { path.append(.paste) } label: { tile("doc.plaintext", "Paste text", nil) }
                             Button { path.append(.manual(.flight)) } label: { tile("airplane", "Flight", nil) }
                             Button { path.append(.manual(.hotel)) } label: { tile("bed.double.fill", "Stay", nil) }
                         }
@@ -279,7 +279,6 @@ struct BookingSheet: View {
                                 .buttonStyle(PressStyle())
                             }
                         }
-                        Text("You check what we read before it's saved.").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary)
                     }
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
@@ -393,7 +392,7 @@ private struct PasteConfirmation: View {
                         }
                     }
             } footer: {
-                Text("You can paste more than one booking at once. Names and card details aren't needed; leave them out if you like.")
+                EmptyView()
             }
         }
         .tripBackground()
@@ -492,7 +491,7 @@ struct BookingFormView: View {
                 }
                 Button { withAnimation { editing = true } } label: { BookingTicket(fields: fields) }
                     .buttonStyle(PressStyle())
-                Text("Tap the ticket to change anything. Anything we couldn't find is left blank.")
+                Text("Tap to edit")
                     .font(Theme.text(.footnote)).foregroundStyle(Theme.secondary)
             }
             .padding(20)
@@ -537,9 +536,9 @@ struct BookingFormView: View {
                 TextField("Notes: terminal, seat, room type…", text: $fields.notes, axis: .vertical).lineLimit(1...4)
             } footer: {
                 if reviewing {
-                    Text("Check what was read against your confirmation. Anything it couldn't find is left blank.")
+                    EmptyView()
                 } else {
-                    Text("Keep confirmation numbers handy for the airport or front desk. Bookings stay private: shared trip links never include them.")
+                    EmptyView()
                 }
             }
             if reviewing, let onSkip {

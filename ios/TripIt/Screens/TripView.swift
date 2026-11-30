@@ -412,7 +412,7 @@ struct RouteSheet: View {
                         Label("Add a stop", systemImage: "plus")
                     }
                 } footer: {
-                    Text("\(Fmt.plural(stops.reduce(0) { $0 + $1.days }, "day")) in all. If the trip is longer, the last stop keeps the extra days.")
+                    EmptyView()
                 }
             }
             .tripBackground()

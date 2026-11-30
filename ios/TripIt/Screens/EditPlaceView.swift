@@ -147,7 +147,7 @@ struct EditPlaceView: View {
                     .frame(height: 200)
                     .listRowInsets(EdgeInsets())
                 } footer: {
-                    Text("Save it to see opening hours and the menu, and to add it to folders and trips.")
+                    EmptyView()
                 }
             }
         }

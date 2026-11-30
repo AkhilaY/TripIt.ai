@@ -43,7 +43,7 @@ struct BookingTicket: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .background(Theme.background)
+        .background(Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.border, lineWidth: 1))
     }

@@ -107,7 +107,7 @@ struct PeopleSheet: View {
                         }
                     }
                 } footer: {
-                    Text("Everyone here can add places, change the plan and add bookings. Your other saves stay private.")
+                    EmptyView()
                 }
                 Section {
                     Button { Task { await TripInvite.share(trip, store: store) } } label: { Label("Invite someone", systemImage: "person.badge.plus") }

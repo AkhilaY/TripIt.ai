@@ -4,9 +4,10 @@
 <dict>
 	<key>UIAppFonts</key>
 	<array>
-		<string>Jost-Light.ttf</string>
-		<string>Jost-Regular.ttf</string>
-		<string>Jost-Medium.ttf</string>
+		<string>AlbertSans-Regular.ttf</string>
+		<string>AlbertSans-Medium.ttf</string>
+		<string>AlbertSans-SemiBold.ttf</string>
+		<string>AlbertSans-Bold.ttf</string>
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>

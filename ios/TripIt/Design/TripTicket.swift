@@ -114,6 +114,14 @@ struct TicketInfo {
     }
 
     var stub: String { [dates, cities].compactMap { $0 }.joined(separator: " · ") }
+
+    /// The way there as one leg: first airport to last, "2 stops", the first flight's time.
+    var journey: Booking {
+        var first = legs[0]
+        first.destination = legs.last?.destination
+        first.title = "\(legs.count - 1) stops"
+        return first
+    }
 }
 
 /// A trip as a ticket on Home: its name and dates, then each flight leg of the way there, then the cities.
@@ -125,7 +133,8 @@ struct BoardingPass: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(info.name).font(Theme.serif(24)).foregroundStyle(Theme.label).lineLimit(2).minimumScaleFactor(0.7)
+                    Text(info.name).font(Theme.serif(22)).foregroundStyle(Theme.label).lineLimit(2).minimumScaleFactor(0.7)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(info.dates ?? "No dates yet").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary)
                 }
                 Spacer(minLength: 8)
@@ -144,15 +153,19 @@ struct BoardingPass: View {
                 if info.legs.isEmpty {
                     HStack(spacing: 8) {
                         Image(systemName: "airplane").font(.system(size: 13, weight: .light))
-                        Text("No flight added yet").font(Theme.text(.footnote))
+                        Text("Add your flight").font(Theme.text(.footnote))
                         Spacer()
                     }
                     .foregroundStyle(Theme.tertiary)
+                } else if info.legs.count > 2 {
+                    // Three legs or more: the whole journey on one line, every leg on the trip.
+                    LegRow(leg: info.journey)
                 } else {
                     ForEach(info.legs) { LegRow(leg: $0) }
                 }
             }
             .padding(.horizontal, 18).padding(.bottom, 12)
+            Spacer(minLength: 0)
             Line().stroke(Theme.border, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])).frame(height: 1).padding(.horizontal, 14)
             HStack {
                 Text(info.cities ?? "Add the cities you're going to").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary).lineLimit(1)
@@ -161,9 +174,9 @@ struct BoardingPass: View {
             }
             .padding(.horizontal, 18).padding(.vertical, 12)
         }
-        .background(Theme.background)
+        .frame(height: 228)  // every pass the same size, however many legs
+        .background(Theme.dynamic(0xFFFFFF, 0x2A2724))
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: .black.opacity(0.08), radius: 16, y: 8)
         .contentShape(Rectangle())
         .onTapGesture { Haptics.tap(); onOpen() }
         .accessibilityElement(children: .combine)

@@ -12,6 +12,7 @@ struct PlansView: View {
     @State private var syncing = false
     @State private var dating: CalendarItem?
     @State private var focused: String?
+    @State private var stripDay: String?  // the first day showing in the strip, for its month title
 
     private var today: String { Fmt.iso(Date()) }
 
@@ -57,7 +58,6 @@ struct PlansView: View {
                 .accessibilityLabel("Add")
                 ProfileButton()
             }
-            Text(subtitle).font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary)
         }
         .padding(.top, 12).padding(.bottom, 8)
     }
@@ -155,7 +155,19 @@ struct PlansView: View {
 
     private func weekStrip(_ items: [CalendarItem], jump: @escaping (String) -> Void) -> some View {
         let week = (0..<60).map { BookingTime.addDays(today, $0) }  // two months: swipe along for later dates
-        return ScrollView(.horizontal, showsIndicators: false) { LazyHStack(spacing: 2) {
+        let shown = Fmt.day(stripDay ?? focused ?? today) ?? Date()
+        return VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .firstTextBaseline) {
+            Text(shown.formatted(.dateTime.month(.wide).year())).font(Theme.serif(18)).foregroundStyle(Theme.label)
+                .contentTransition(.numericText()).animation(.snappy, value: shown)
+            Spacer()
+            if (focused ?? today) != today || (stripDay ?? today) != today {
+                Button("Today") { focused = nil; stripDay = today; jump(today) }
+                    .font(Theme.text(.footnote, weight: .medium)).foregroundStyle(Theme.link)
+            }
+        }
+        .padding(.top, 6)
+        ScrollView(.horizontal, showsIndicators: false) { LazyHStack(spacing: 2) {
             ForEach(week, id: \.self) { day in
                 let date = Fmt.day(day) ?? Date()
                 let kinds = Set(items.filter { item in
@@ -177,9 +189,11 @@ struct PlansView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .id(day)
             }
-        } }
-        .padding(.top, 6)
+        }.scrollTargetLayout() }
+        .scrollPosition(id: $stripDay, anchor: .leading)
+        }
     }
 
     private var chips: some View {
@@ -240,7 +254,8 @@ struct PlansView: View {
             HStack(alignment: .top, spacing: 12) {
                 Text(item.time.map(Fmt.clock) ?? item.partOfDay?.capitalized ?? "All day")
                     .font(Theme.text(.footnote)).foregroundStyle(Theme.secondary)
-                    .frame(width: 44, alignment: .leading).padding(.top, 2)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(width: 70, alignment: .leading).padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Self.label(for: item).uppercased()).font(Theme.text(.caption2, weight: .medium)).kerning(1.4).foregroundStyle(color)
                     Text(item.title).font(Theme.text(.body)).foregroundStyle(Theme.label).multilineTextAlignment(.leading)

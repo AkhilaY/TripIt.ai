@@ -2,15 +2,15 @@ import SwiftUI
 import UIKit
 
 /// The Travel Edit's look, from the "Light redesign" design: white pages and near-black ink by day (black and white by
-/// night), Jost for all type (bundled, Futura-like, used at its regular and light weights the way fashion houses
-/// set type), photos instead of icons where there is one, and colour kept for status only (open, needs booking).
+/// night), Albert Sans for all type (bundled; semibold headings, regular text), photos instead of icons where there is one, and colour kept for status only (open, needs booking).
 /// Light, Dark or the phone's setting is chosen in Profile → Appearance; new installs start in Light.
 enum Theme {
     static let accent = dynamic(0x19110B, 0xFFFFFF)  // ink: buttons and active states
     static let accentInk = dynamic(0xFFFFFF, 0x19110B)  // text on the accent
     static let gold = dynamic(0x6F6A66, 0xA8A29C)  // was gold; now the quiet grey for eyebrows and small notes
     static let link = dynamic(0x19110B, 0xFFFFFF)  // text buttons
-    static let background = dynamic(0xFFFFFF, 0x000000)
+    static let background = dynamic(0xFAFAF8, 0x000000)  // porcelain
+    static let card = dynamic(0xFFFFFF, 0x161514)  // cards that sit on the background (passes, tickets)
     static let cell = dynamic(0xF6F5F3, 0x161514)  // panels
     static let label = dynamic(0x19110B, 0xF5F2EE)
     static let secondary = dynamic(0x6F6A66, 0xA8A29C)
@@ -39,28 +39,31 @@ enum Theme {
     static let red = dynamic(0x9A3B1E, 0xE08A6E)
     static let pink = dynamic(0xB2707A, 0xC98C95)
 
-    /// The app's typeface: Jost (SIL Open Font License, in Shared/Fonts), the face the design is set in.
-    static let fontName = "Jost-Regular"
-    static let lightFontName = "Jost-Light"
-    static let mediumFontName = "Jost-Medium"
+    /// The app's typeface: Albert Sans (SIL Open Font License, in Shared/Fonts).
+    static let fontName = "AlbertSans-Regular"
+    static let mediumFontName = "AlbertSans-Medium"
+    static let semiboldFontName = "AlbertSans-SemiBold"
+    static let boldFontName = "AlbertSans-Bold"
 
     private static func faceName(_ weight: Font.Weight) -> String {
         switch weight {
-        case .ultraLight, .thin, .light: lightFontName
-        case .medium, .bold, .heavy, .black: mediumFontName
+        case .medium: mediumFontName
+        case .semibold: semiboldFontName
+        case .bold, .heavy, .black: boldFontName
         default: fontName
         }
     }
 
-    /// Display type (titles and headings). Headings are set at the regular weight, as in the design; `.light` gives
-    /// the thin wordmark weight and `.medium` or heavier the button weight. (The name is from the earlier serif look.)
-    static func serif(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        Font.custom(faceName(weight), size: size, relativeTo: size >= 28 ? .largeTitle : size >= 20 ? .title2 : .headline)
+    /// Display type (titles and headings): semibold by default; `.light` asks for the regular weight, `.bold` the
+    /// heaviest. (The name is from the earlier serif look.)
+    static func serif(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
+        let face = weight == .light || weight == .thin || weight == .ultraLight ? fontName : faceName(weight == .regular ? .semibold : weight)
+        return Font.custom(face, size: size, relativeTo: size >= 28 ? .largeTitle : size >= 20 ? .title2 : .headline)
     }
 
     static func uiSerif(_ size: CGFloat, weight: UIFont.Weight = .regular) -> UIFont {
-        let name = weight.rawValue <= UIFont.Weight.light.rawValue ? lightFontName
-            : weight.rawValue >= UIFont.Weight.medium.rawValue ? mediumFontName : fontName
+        let name = weight.rawValue >= UIFont.Weight.bold.rawValue ? boldFontName
+            : weight.rawValue >= UIFont.Weight.medium.rawValue ? semiboldFontName : fontName
         return UIFont(name: name, size: size) ?? .systemFont(ofSize: size, weight: weight)
     }
 

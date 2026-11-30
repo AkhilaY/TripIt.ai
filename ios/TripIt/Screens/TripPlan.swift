@@ -69,13 +69,6 @@ struct TripPlan: View {
                         .disabled(trip.dayCount >= 21)
                 }
             }
-            Section {
-                EmptyView()
-            } footer: {
-                Text(trip.startDate == nil
-                     ? "Open a stop to set an exact time. Set a start date (••• → Name and dates) to check each stop is open on its day."
-                     : "Open a stop to set an exact time, like a reservation.")
-            }
         }
         .listStyle(.insetGrouped)
         .tripBackground()
@@ -205,8 +198,6 @@ struct TripPlan: View {
                         .font(Theme.text(.footnote)).foregroundStyle(Theme.link)
                 }
                 .textCase(nil)
-            } footer: {
-                Text("Tap a place to pick its day. Sort by city puts each on a day in its own city, by your route or where you're staying.")
             }
         }
     }

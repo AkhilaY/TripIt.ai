@@ -3,17 +3,18 @@ import SwiftUI
 /// Days to go, in split-flap tiles like a departure board. The digits roll into place when Home opens, with a tick.
 struct CountdownBoard: View {
     let days: Int
+    var size: CGFloat = 30  // the digits' size; the tiles scale with it
     @State private var shown = 0
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: size * 0.12) {
             ForEach(Array(String(shown).enumerated()), id: \.offset) { _, digit in
                 Text(String(digit))
-                    .font(Theme.serif(30))
+                    .font(Theme.serif(size))
                     .contentTransition(.numericText(value: Double(shown)))
                     .foregroundStyle(Color(hex: 0xF4EDE2))
-                    .frame(width: 30, height: 42)
-                    .background(Color(hex: 0x1E1A17), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .frame(width: size, height: size * 1.4)
+                    .background(Color(hex: 0x1E1A17), in: RoundedRectangle(cornerRadius: size * 0.2, style: .continuous))
                     .overlay { Rectangle().fill(.black).frame(height: 1) }  // the flap's hinge
             }
         }

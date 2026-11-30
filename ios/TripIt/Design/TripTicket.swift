@@ -91,9 +91,13 @@ struct TicketInfo {
     let dates: String?
     let cities: String?  // "Zurich 2 · Munich 3 nights"
     let daysToGo: Int?
+    let destination: String  // the city it's to, or the trip's name
+    let nights: Int
 
     init(name: String, city: String, startDate: String?, dayCount: Int, stops: [TripStop]?, bookings: [Booking]) {
         self.name = name
+        destination = (stops ?? []).first(where: { !$0.city.isEmpty })?.city ?? (city.isEmpty ? name : city)
+        nights = max(0, dayCount - 1)
         legs = Journeys.outbound(bookings)
         if let s = startDate.flatMap(Fmt.day) {
             let e = Calendar.current.date(byAdding: .day, value: max(0, dayCount - 1), to: s) ?? s
@@ -124,63 +128,122 @@ struct TicketInfo {
     }
 }
 
-/// A trip as a ticket on Home: its name and dates, then each flight leg of the way there, then the cities.
+/// A trip as a boarding pass on Home: a neutral-coloured top (the trip's own colour) with its name, dates, the
+/// days to go and the way there in large airport codes; a white stub below the tear line with the departure and a
+/// barcode, or "Add your flight". Notches are cut where the two meet. Every pass is the same size.
 struct BoardingPass: View {
     let info: TicketInfo
     let onOpen: () -> Void
 
+    static let height: CGFloat = 214
+    private static let topHeight: CGFloat = 150
+
+    /// Sand, sage, mist, clay, stone, oat, mauve grey: one per trip, the same every time.
+    static func tint(_ seed: String) -> Color {
+        let colors: [UInt32] = [0xE7DCCB, 0xD6DDD2, 0xD3DAE0, 0xE5D3C5, 0xDCD4C6, 0xE8E1D3, 0xD9D2D8]
+        let n = seed.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+        return Color(hex: colors[n % colors.count])
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(info.name).font(Theme.serif(22)).foregroundStyle(Theme.label).lineLimit(2).minimumScaleFactor(0.7)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(info.dates ?? "No dates yet").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary)
+        let ink = Color(hex: 0x1A1714)
+        VStack(spacing: 0) {
+            top(ink: ink)
+                .frame(height: Self.topHeight)
+                .background(Self.tint(info.name))
+            stub(ink: ink)
+                .frame(maxHeight: .infinity)
+                .background(Color.white)
+                .overlay(alignment: .top) {
+                    Line().stroke(ink.opacity(0.25), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])).frame(height: 1).padding(.horizontal, 14)
                 }
-                Spacer(minLength: 8)
-                if let days = info.daysToGo, days > 0 {
-                    VStack(alignment: .trailing, spacing: 3) {
-                        Text("IN").font(Theme.text(.caption2, weight: .medium)).kerning(1.6).foregroundStyle(Theme.secondary)
-                        CountdownBoard(days: days)
-                    }
-                } else if info.daysToGo != nil {
-                    Text("ON NOW").font(Theme.text(.caption2, weight: .medium)).kerning(1.6).foregroundStyle(Theme.background)
-                        .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.label, in: Capsule())
-                }
-            }
-            .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 12)
-            VStack(spacing: 10) {
-                if info.legs.isEmpty {
-                    HStack(spacing: 8) {
-                        Image(systemName: "airplane").font(.system(size: 13, weight: .light))
-                        Text("Add your flight").font(Theme.text(.footnote))
-                        Spacer()
-                    }
-                    .foregroundStyle(Theme.tertiary)
-                } else if info.legs.count > 2 {
-                    // Three legs or more: the whole journey on one line, every leg on the trip.
-                    LegRow(leg: info.journey)
-                } else {
-                    ForEach(info.legs) { LegRow(leg: $0) }
-                }
-            }
-            .padding(.horizontal, 18).padding(.bottom, 12)
-            Spacer(minLength: 0)
-            Line().stroke(Theme.border, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])).frame(height: 1).padding(.horizontal, 14)
-            HStack {
-                Text(info.cities ?? "Add the cities you're going to").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary).lineLimit(1)
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(Theme.text(.caption, weight: .medium)).foregroundStyle(Theme.tertiary)
-            }
-            .padding(.horizontal, 18).padding(.vertical, 12)
         }
-        .frame(height: 228)  // every pass the same size, however many legs
-        .background(Theme.dynamic(0xFFFFFF, 0x2A2724))
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .frame(height: Self.height)
+        .foregroundStyle(ink)
+        .clipShape(TicketShape(cut: Self.topHeight), style: FillStyle(eoFill: true))  // the notches are holes
         .contentShape(Rectangle())
         .onTapGesture { Haptics.tap(); onOpen() }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+
+    private func top(ink: Color) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(info.name).font(Theme.serif(19)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text([info.dates, info.nights > 0 ? Fmt.plural(info.nights, "night") : nil].compactMap { $0 }.joined(separator: " · "))
+                        .font(Theme.text(.caption)).opacity(0.7).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if let days = info.daysToGo, days > 0 {
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text("IN").font(Theme.text(.caption2, weight: .semibold)).kerning(1.6).opacity(0.6)
+                        CountdownBoard(days: days, size: 18)
+                    }
+                } else if info.daysToGo != nil {
+                    Text("ON NOW").font(Theme.text(.caption2, weight: .semibold)).kerning(1.6).foregroundStyle(.white)
+                        .padding(.horizontal, 9).padding(.vertical, 5).background(ink, in: Capsule())
+                }
+            }
+            Spacer(minLength: 6)
+            if let first = info.legs.first {
+                let last = info.legs.last ?? first
+                HStack(alignment: .bottom, spacing: 6) {
+                    airport(first.origin, align: .leading)
+                    HStack(spacing: 5) {
+                        dash
+                        Image(systemName: "airplane").font(.system(size: 11))
+                        if info.legs.count > 1 { Text(info.legs.count == 2 ? "1 stop" : "\(info.legs.count - 1) stops").font(Theme.text(.caption2, weight: .medium)) }
+                        dash
+                    }
+                    .opacity(0.6).padding(.bottom, 9)
+                    airport(last.destination, align: .trailing)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("DESTINATION").font(Theme.text(.caption2, weight: .semibold)).kerning(1.6).opacity(0.6)
+                    Text(info.destination).font(Theme.serif(28, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                }
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
+    }
+
+    private func stub(ink: Color) -> some View {
+        HStack(spacing: 12) {
+            if let first = info.legs.first {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("DEPARTS").font(Theme.text(.caption2, weight: .semibold)).kerning(1.6).opacity(0.55)
+                    Text([first.startDay.flatMap(Fmt.day).map { $0.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) },
+                          first.startTime.map(Fmt.clock), first.title.isEmpty ? nil : first.title].compactMap { $0 }.joined(separator: " · "))
+                        .font(Theme.text(.footnote, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 8)
+                Barcode(seed: info.name).frame(width: 86, height: 24).opacity(0.8)
+            } else {
+                Label("Add your flight", systemImage: "airplane").font(Theme.text(.footnote, weight: .semibold))
+                Spacer()
+                Image(systemName: "chevron.right").font(Theme.text(.caption, weight: .medium)).opacity(0.4)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private var dash: some View {
+        Line().stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
+    }
+
+    /// "Atlanta (ATL)": the code large, the city's name small above it when the booking gave one.
+    private func airport(_ place: String?, align: HorizontalAlignment) -> some View {
+        let name = place.map(Journeys.cityName) ?? ""
+        let code = Journeys.code(place)
+        return VStack(alignment: align, spacing: 0) {
+            Text(code != nil && name.count > 3 ? name.uppercased() : " ").font(Theme.text(.caption2, weight: .semibold)).kerning(1.2)
+                .opacity(0.6).lineLimit(1)
+            Text(code ?? Journeys.short(place)).font(Theme.serif(32, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     struct Line: Shape {
@@ -189,6 +252,38 @@ struct BoardingPass: View {
             p.move(to: CGPoint(x: 0, y: rect.midY))
             p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
             return p
+        }
+    }
+}
+
+/// A rounded ticket with a half-circle notch cut into each side at the tear line.
+struct TicketShape: Shape {
+    let cut: CGFloat
+    var radius: CGFloat = 20
+    var notch: CGFloat = 9
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
+        p.addEllipse(in: CGRect(x: rect.minX - notch, y: cut - notch, width: notch * 2, height: notch * 2))
+        p.addEllipse(in: CGRect(x: rect.maxX - notch, y: cut - notch, width: notch * 2, height: notch * 2))
+        return p
+    }
+}
+
+/// A decorative barcode, the same for the same trip.
+struct Barcode: View {
+    let seed: String
+
+    var body: some View {
+        Canvas { ctx, size in
+            var x: CGFloat = 0
+            var n = seed.unicodeScalars.reduce(7) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+            while x < size.width {
+                n = (n &* 1103515245 &+ 12345) & 0x7FFFFFFF
+                let w = CGFloat(1 + n % 3)
+                if n % 5 != 0 { ctx.fill(Path(CGRect(x: x, y: 0, width: w, height: size.height)), with: .color(.black)) }
+                x += w + CGFloat(1 + (n >> 3) % 2)
+            }
         }
     }
 }

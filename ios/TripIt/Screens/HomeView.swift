@@ -25,8 +25,12 @@ struct HomeView: View {
             .padding(.bottom, 40)
         }
         .background(Theme.background.ignoresSafeArea())
-        // No bar on Home: the date sits just under the clock, and the profile button isn't behind an empty bar.
-        .toolbar(.hidden, for: .navigationBar)
+        // The bar is the band's colour with light text, so the ink runs up behind the clock and the status bar
+        // reads white over it.
+        .toolbarBackground(Self.ink, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { await store.refresh() }
         .task(id: store.upcomingTrips.first?.id) {
             guard let trip = store.upcomingTrips.first else { tripEdits = []; return }
@@ -68,8 +72,9 @@ struct HomeView: View {
                 pass.padding(.top, 18)
             }
         }
-        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 22)
-        .background(Self.ink)
+        .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 24)
+        // Reaches far above the band, so pulling down to refresh shows more ink rather than a pale gap.
+        .background(Self.ink.padding(.top, -1000))
     }
 
     @ViewBuilder private var sections: some View {
@@ -112,10 +117,12 @@ struct HomeView: View {
                                               stops: trip.stops, bookings: store.bookings.filter { $0.tripId == trip.id })
                         BoardingPass(info: info) { router.push(.trip(id: trip.id)) }
                             .containerRelativeFrame(.horizontal) { width, _ in width - (trips.count > 1 ? 56 : 40) }
+                            .shadow(color: .black.opacity(0.35), radius: 14, y: 8)
                     }
                 }
                 .scrollTargetLayout()
                 .padding(.horizontal, 20)
+                .padding(.bottom, 16)  // room for the passes' shadow
             }
             .scrollTargetBehavior(.viewAligned)
             .padding(.horizontal, -20)
@@ -347,6 +354,7 @@ struct HomeView: View {
                 }
                 .scrollTargetLayout()
                 .padding(.horizontal, 20)
+                .padding(.bottom, 16)  // room for the passes' shadow
             }
             .scrollTargetBehavior(.viewAligned)
             .padding(.horizontal, -20)

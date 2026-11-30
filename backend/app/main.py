@@ -8,6 +8,7 @@ import logging
 import mimetypes
 import re
 import secrets
+import shutil
 import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
@@ -18,7 +19,7 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -209,6 +210,23 @@ def _warm_whisper(settings: Settings) -> None:
         pass
 
 
+def _prune_disk(settings: Settings, photo_days: int = 90, upload_days: int = 7) -> None:
+    """Keeps the disk from filling: cached Google photos not fetched again in 90 days, and screenshots left behind
+    by imports that never finished after a week. Both come back on their own if needed."""
+    root = Path(settings.database_path).parent
+    photos = Path(settings.photos_dir) if settings.photos_dir else root / "photos"
+    now = time.time()
+    for folder, days in ((photos / "google-cache", photo_days), (root / "uploads", upload_days)):
+        if not folder.is_dir():
+            continue
+        for item in folder.iterdir():
+            try:
+                if now - item.stat().st_mtime > days * 86400:
+                    shutil.rmtree(item, ignore_errors=True) if item.is_dir() else item.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if not hasattr(app.state, "pipeline"):  # tests inject their own services
@@ -216,6 +234,7 @@ async def lifespan(app: FastAPI):
         # Load Whisper in the background now, so the first import doesn't wait and a problem shows in the logs.
         asyncio.get_running_loop().run_in_executor(None, _warm_whisper, get_settings())
     app.state.tasks = set()
+    asyncio.get_running_loop().run_in_executor(None, _prune_disk, get_settings())
     # Pick up imports that were interrupted by a restart, each as the person who started it.
     for job in app.state.db.unfinished_jobs():
         reset = CURRENT_USER.set(job.user_id)
@@ -228,6 +247,47 @@ async def lifespan(app: FastAPI):
 
 init_monitoring(get_settings())
 app = FastAPI(title="TripIt.ai", lifespan=lifespan)
+
+MAX_BODY = 40 * 1024 * 1024  # ten screenshots as base64 fit easily; anything bigger is refused before it's read
+SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(self)",
+}
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    """Refuses oversized bodies before reading them, and adds the standard security headers to every response."""
+    try:
+        size = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        size = 0
+    if size > MAX_BODY:
+        return JSONResponse({"detail": "That's too large to send. Try fewer or smaller images."}, status_code=413)
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    return response
+
+
+_AUTH_HITS: dict[str, list[float]] = {}
+
+
+def _throttle_auth(request: Request, limit: int = 20, window: int = 600) -> None:
+    """Sign-in and sign-up attempts from one address: 20 in 10 minutes, then a pause. Stops scripted sign-ups and
+    password guessing across many emails (each email also has its own limit)."""
+    ip = request.headers.get("fly-client-ip") or (request.client.host if request.client else "unknown")
+    now = time.time()
+    hits = [t for t in _AUTH_HITS.get(ip, []) if now - t < window]
+    if len(hits) >= limit:
+        raise HTTPException(status_code=429, detail="Too many attempts. Wait a few minutes and try again.")
+    _AUTH_HITS[ip] = hits + [now]
+    if len(_AUTH_HITS) > 50_000:  # keep memory bounded
+        for key in [k for k, v in _AUTH_HITS.items() if not v or now - v[-1] > window]:
+            _AUTH_HITS.pop(key, None)
 
 
 def start_job(app: FastAPI, job_id: str, url: str, shared_text: Optional[str]) -> None:
@@ -455,6 +515,7 @@ def _apple(request: Request) -> AppleSignIn:
 @app.post("/v1/auth/apple", response_model=SessionOut)
 async def sign_in_with_apple(body: AppleSignInRequest, request: Request, response: Response) -> SessionOut:
     """Signs in (or up) with the identity token from Sign in with Apple on the iPhone."""
+    _throttle_auth(request)
     apple = _apple(request)
     try:
         claims = await apple.verify(body.identity_token, body.nonce)
@@ -475,6 +536,7 @@ async def sign_in_with_apple(body: AppleSignInRequest, request: Request, respons
 
 @app.post("/v1/auth/signup", response_model=SessionOut, status_code=201)
 async def sign_up(body: SignUpRequest, request: Request, response: Response) -> SessionOut:
+    _throttle_auth(request)
     try:
         user = _accounts(request).sign_up(body.email, body.password, body.invite, body.name)
     except AuthError as e:
@@ -484,6 +546,7 @@ async def sign_up(body: SignUpRequest, request: Request, response: Response) -> 
 
 @app.post("/v1/auth/login", response_model=SessionOut)
 async def sign_in(body: SignInRequest, request: Request, response: Response) -> SessionOut:
+    _throttle_auth(request)
     try:
         user = _accounts(request).sign_in(body.email, body.password)
     except AuthError as e:

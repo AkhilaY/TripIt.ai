@@ -155,6 +155,8 @@ class FakeGeocoder:
 def client(monkeypatch, tmp_path):
     settings = Settings(app_api_key="secret", anthropic_api_key="x", support_model="")  # one model, as the tests expect
     app.dependency_overrides[get_settings] = lambda: settings
+    import app.main as main_module
+    main_module._AUTH_HITS.clear()  # each test starts with no sign-in attempts counted
 
     video = tmp_path / "v.mp4"
     video.write_bytes(b"")
@@ -3800,3 +3802,19 @@ def test_near_identical_frames_are_dropped(tmp_path):
         paths.append((float(i * 2), path))
     kept = distinct_frames(paths)
     assert [t for t, _ in kept] == [0.0, 4.0]  # the held shot and the repeat are dropped; the caption is kept
+
+
+def test_security_headers_and_size_limit(client):
+    r = client.get("/health")
+    assert r.headers["X-Content-Type-Options"] == "nosniff" and r.headers["X-Frame-Options"] == "DENY"
+    assert "max-age" in r.headers["Strict-Transport-Security"]
+    big = client.post("/v1/jobs/screenshots", content=b"x", headers={**H, "content-length": str(50 * 1024 * 1024)})
+    assert big.status_code == 413
+
+
+def test_sign_in_attempts_are_limited_per_address(client):
+    from app import main as main_module
+    main_module._AUTH_HITS.clear()
+    codes = [client.post("/v1/auth/login", json={"email": f"n{i}@x.com", "password": "wrong horse"}).status_code for i in range(22)]
+    assert codes[0] == 401 and codes[-1] == 429
+    main_module._AUTH_HITS.clear()

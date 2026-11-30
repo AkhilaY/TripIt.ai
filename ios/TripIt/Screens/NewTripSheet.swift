@@ -300,6 +300,8 @@ struct NewTripSheet: View {
                 Haptics.success()
                 dismiss()
                 router.push(.trip(id: trip.id))
+                // A trip with dates is the moment reminders make sense: ask once.
+                if hasStart, await Push.shared.status() == .notDetermined { _ = await Push.shared.enable(); store.scheduleReminders() }
                 if let booking {
                     try? await Task.sleep(for: .milliseconds(600))  // let this sheet finish closing first
                     var fields = BookingFields()

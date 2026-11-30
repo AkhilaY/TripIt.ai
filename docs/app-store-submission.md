@@ -1,0 +1,119 @@
+# App Store submission: The Travel Edit
+
+Drafts to paste into App Store Connect. Fill in anything in [brackets] and check every answer against the
+build you submit.
+
+## 1. App information
+
+- **Name:** The Travel Edit
+- **Subtitle (30 characters max):** Save places from any post
+- **Category:** Travel (primary), Lifestyle (secondary)
+- **Age rating:** 4+. In the questionnaire, answer "None" everywhere. The app has no user-generated content
+  feed and no unrestricted web access. Shared trips are private links shared only with people you invite.
+- **Support URL:** https://[your Fly domain]/support
+- **Privacy policy URL:** https://[your Fly domain]/privacy
+- **Marketing URL (optional):** leave blank for now
+
+## 2. Description
+
+**Promotional text (170 characters max, can be changed without a review):**
+Share a TikTok or Instagram post and every place in it is saved to your map, filed by city, ready to plan.
+
+**Description:**
+
+Found the perfect café on TikTok? A rooftop bar on Instagram? Share the post to The Travel Edit and every
+place in it is saved: found on the map, filed by city, with what the post said about it.
+
+SAVE FROM ANYWHERE
+• Share TikTok, Instagram and YouTube posts, screenshots or map links
+• Every place is found and filed by city automatically
+• Search and add places by hand at any time
+
+PLAN TRIPS THAT WORK
+• Make a trip for one city or several, with dates or without
+• Your flights, trains and hotels sit on the plan at their times; add your places in the gaps
+• Put places on their city's days in one tap
+• Read a booking from a screenshot or a confirmation email
+
+PACK AND GO
+• A packing list made for your days and the weather, with a city filter on multi-city trips
+• Reminders a week before, the night before, when to leave for the airport and each morning's plan
+• Export a trip as a designed PDF, to Notes or Notion, or to your calendar (Plus)
+
+THE EDIT
+• A daily magazine of ideas from what you've saved, free for everyone
+
+PLUS
+Unlimited video saves and trip export. Screenshots and map links stay free on every plan.
+Plus is an auto-renewing subscription, monthly or yearly. Payment is charged to your Apple ID and renews
+unless you cancel at least 24 hours before the end of the period. Manage it in Settings › Apple ID ›
+Subscriptions.
+Terms: https://[your Fly domain]/terms · Privacy: https://[your Fly domain]/privacy
+
+**Keywords (100 characters max, comma separated, no spaces):**
+travel,trip planner,itinerary,tiktok,instagram,saved places,map,packing list,bookings,city guide
+
+## 3. App privacy ("nutrition label")
+
+Tracking: **No**. The app doesn't track you across apps or websites, and has no ad SDKs.
+
+| Data type | Collected | Linked to you | Used for |
+|---|---|---|---|
+| Contact info › Email address | Yes | Yes | App functionality (account) |
+| Contact info › Name | Yes, if shared through Sign in with Apple | Yes | App functionality |
+| Identifiers › User ID | Yes | Yes | App functionality |
+| Location › Precise location | Yes, while the app is open, for "near you" | Yes | App functionality |
+| User content › Photos or videos | Yes, screenshots you add | Yes | App functionality |
+| User content › Other user content | Yes: saved places, trips, notes, links | Yes | App functionality |
+| Purchases › Purchase history | Yes | Yes | App functionality |
+| Diagnostics › Crash data | Yes (Sentry) | No | App functionality |
+
+Third parties that receive data, for app functionality only: Anthropic (AI reading, after the in-app consent),
+Google Maps Platform (place lookups), Unsplash (city photos, no personal data), Sentry (crash reports).
+These match the app's privacy manifest.
+
+## 4. App Review information
+
+- **Sign-in required:** Yes. Demo account: [email] / [password]. Create it with email sign-up and give it Plus
+  with the admin "People" page, or say that Plus can be tested with a sandbox purchase.
+- **Notes for the reviewer:**
+
+> The Travel Edit saves places from social posts. To try it:
+> 1. Sign in with the demo account. A sample trip (Lisbon) is already in it.
+> 2. In Instagram, TikTok or Safari, tap Share on a post or page and choose The Travel Edit (it may be under
+>    "More"). The first time, the app asks permission to read the post with AI (Anthropic's Claude), as
+>    guideline 5.1.2 requires. The places appear in Library a few seconds later.
+>    Test link if you don't have those apps: [a public TikTok/Instagram travel post URL]
+> 3. Trips: Library › + › New trip. Bookings: + › Add a booking (a screenshot of a confirmation works).
+> 4. Plus (unlimited video saves, trip export) is an auto-renewing subscription bought in the app. Restore
+>    is on the Plus screen. Accounts can be deleted in Profile › Delete account.
+> AI features are off until the person allows them. Profile › About › AI reading turns them off again.
+
+## 5. In-app purchases (create before submitting)
+
+- **Subscription group:** Plus
+- **Product IDs:** `plus.monthly` and `plus.yearly` (these must match the app)
+- Give each a display name, description, price, review screenshot (the Plus screen) and review notes, then
+  add both to this version's submission.
+
+## 6. Screenshots
+
+Required: 6.9" (1320 × 2868) and 6.5" (1284 × 2778) iPhone. iPad sizes are also required unless the app is
+set to iPhone only. Suggested order, each with a one-line caption:
+1. Share a post → places saved ("Every place from every post")
+2. Library by city ("Filed by city, automatically")
+3. Trip plan with a flight and hotel ("Plan around your bookings")
+4. Boarding pass on Home ("Your next trip, at a glance")
+5. Packing list ("Packed for the weather")
+6. The Edit cover ("A daily edit of ideas")
+
+## 7. Before you press Submit
+
+- [ ] APNs key in GitHub secrets (APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID) so "places saved" notifications arrive
+- [ ] Sign in with Apple key on the server (APPLE_SIGNIN_KEY, APPLE_SIGNIN_KEY_ID) so deleting an account also
+      revokes Apple sign-in
+- [ ] Subscriptions created, and a sandbox purchase and restore tested on a phone
+- [ ] Unsplash production access requested (demo mode allows 50 searches an hour)
+- [ ] Demo account made, with the sample trip
+- [ ] Export, booking reading and the share extension tested on a phone with a fresh account
+- [ ] `feature/lv-redesign` merged, and the release build made from main

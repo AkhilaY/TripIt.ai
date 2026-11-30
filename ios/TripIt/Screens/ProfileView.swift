@@ -3,6 +3,7 @@ import UserNotifications
 
 /// Your account and settings (opened from the person button at the top right).
 struct ProfileView: View {
+    @AppStorage(TripReminders.enabledKey) private var tripReminders = true
     @Environment(Session.self) private var session
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
@@ -68,8 +69,8 @@ struct ProfileView: View {
                     HStack(spacing: 14) {
                         icon("bell")
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Import notifications").font(Theme.text(.body)).foregroundStyle(Theme.label)
-                            Text("When a shared post's places are saved").font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
+                            Text("Notifications").font(Theme.text(.body)).foregroundStyle(Theme.label)
+                            Text("Saves finished, trip invites and trip reminders").font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
                         }
                         Spacer(minLength: 8)
                         Toggle("Import notifications", isOn: Binding(get: { notifications == .authorized }, set: { on in
@@ -86,6 +87,20 @@ struct ProfileView: View {
                         .tint(Theme.ok)
                     }
                     .padding(.horizontal, 16).padding(.vertical, 12)
+                    if notifications == .authorized {
+                        divider
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Trip reminders").font(Theme.text(.body)).foregroundStyle(Theme.label)
+                                Text("A week before, the night before, airport time and each morning's plan")
+                                    .font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            Toggle("Trip reminders", isOn: Binding(get: { tripReminders }, set: { tripReminders = $0; store.scheduleReminders() }))
+                                .labelsHidden().tint(Theme.ok)
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                    }
                 }
                 group("Account") {
                     if session.me?.hasPassword != false {

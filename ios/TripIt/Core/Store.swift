@@ -86,6 +86,21 @@ final class Store {
         show(error.localizedDescription, error: true)
     }
 
+    /// Rebuilds the phone's trip reminders, loading the plans of trips starting within two weeks first.
+    func scheduleReminders() {
+        reminderTask?.cancel()
+        reminderTask = Task {
+            try? await Task.sleep(for: .seconds(2))  // let a burst of reloads settle
+            guard !Task.isCancelled else { return }
+            let soon = Fmt.iso(Calendar.current.date(byAdding: .day, value: 14, to: Date()) ?? Date())
+            for trip in realTrips where tripDetails[trip.id] == nil && (trip.startDate ?? "~") <= soon && (trip.startDate ?? "") >= Fmt.iso(Date()) {
+                _ = try? await loadTrip(trip.id)
+            }
+            await TripReminders.schedule(trips: realTrips, details: tripDetails, bookings: bookings)
+        }
+    }
+    @ObservationIgnored private var reminderTask: Task<Void, Never>?
+
     /// The sample trip a new account can explore (and remove).
     var sampleTripId: String?
     struct Sample: Codable { var tripId: String; var placeIds: [String] }
@@ -157,6 +172,7 @@ final class Store {
             await AIConsent.shared.load()
             await loadSample()
             loaded = true
+            scheduleReminders()
             error = nil
             saveSnapshot()
             if jobs.contains(where: \.isActive) { pollJobs() }
@@ -171,7 +187,7 @@ final class Store {
     }
 
     func reloadTrips() async {
-        if let t: [Trip] = try? await api.get("/v1/trips") { trips = t }
+        if let t: [Trip] = try? await api.get("/v1/trips") { trips = t; scheduleReminders() }
     }
 
     @discardableResult
@@ -443,6 +459,7 @@ final class Store {
         do {
             bookings = try await api.get("/v1/bookings")
             bookingsLoaded = true
+            scheduleReminders()
             saveSnapshot()
         } catch { if bookingsLoaded { fail(error) } }
         bookingsLoaded = true

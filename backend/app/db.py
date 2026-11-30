@@ -10,7 +10,7 @@ import sqlite3
 import threading
 import uuid
 from contextvars import ContextVar
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
@@ -277,6 +277,13 @@ CREATE TABLE IF NOT EXISTS city_photos (
     name TEXT,
     username TEXT,
     fetched_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS post_readings (
+    key TEXT PRIMARY KEY,  -- "tiktok:7312…", "instagram:C9x…": the same post however its link was shared
+    metadata TEXT NOT NULL,  -- the post's details (ReelMetadata)
+    result TEXT NOT NULL,  -- what was read from it (ExtractionResult)
+    created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS route_cache (
@@ -1123,6 +1130,18 @@ class Database:
             (user_id, since, JobStatus.failed.value),
         )
         return rows[0]["n"]
+
+    def post_reading(self, key: str, max_age_days: int = 180) -> Optional[tuple[str, str]]:
+        """A public post's reading, shared by everyone who saves it: (metadata json, result json), or None."""
+        since = (datetime.now(timezone.utc) - timedelta(days=max_age_days)).isoformat()
+        rows = self._rows("SELECT metadata, result FROM post_readings WHERE key = ? AND created_at >= ?", (key, since))
+        return (rows[0]["metadata"], rows[0]["result"]) if rows else None
+
+    def save_post_reading(self, keys: list[str], metadata: str, result: str) -> None:
+        stamp = datetime.now(timezone.utc).isoformat()
+        for key in dict.fromkeys(k for k in keys if k):
+            self._exec("INSERT OR REPLACE INTO post_readings (key, metadata, result, created_at) VALUES (?, ?, ?, ?)",
+                       (key, metadata, result, stamp))
 
     def city_photo(self, key: str) -> Optional[sqlite3.Row]:
         rows = self._rows("SELECT * FROM city_photos WHERE key = ?", (key,))

@@ -23,12 +23,37 @@ from .media import (
     fetch_oembed,
     platform_for,
 )
-from .models import JobStatus, ReelMetadata
+from .models import ExtractionResult, JobStatus, ReelMetadata
 from .transcribe import transcribe
 
 log = logging.getLogger(__name__)
 
 UPLOAD_PREFIX = "upload:"
+
+
+def post_key(url: str) -> Optional[str]:
+    """The same post however its link was shared: "tiktok:7312…", "instagram:C9x…", "youtube:dQw…"; else the
+    address without its query and tracking. None for uploads. Short links (vm.tiktok.com) differ from the full
+    link, so a post's reading is kept under both once it's been opened."""
+    from urllib.parse import parse_qs, urlparse
+    if not url or url.startswith(UPLOAD_PREFIX):
+        return None
+    u = urlparse(url.strip())
+    host = (u.netloc or "").lower().removeprefix("www.").removeprefix("m.")
+    path = u.path.rstrip("/")
+    for pattern, platform in ((r"/video/(\d+)", "tiktok"), (r"/photo/(\d+)", "tiktok")):
+        if "tiktok.com" in host and (m := re.search(pattern, path)):
+            return f"{platform}:{m.group(1)}"
+    if "instagram.com" in host and (m := re.search(r"/(?:reel|reels|p|tv)/([A-Za-z0-9_-]+)", path)):
+        return f"instagram:{m.group(1)}"
+    if host == "youtu.be" and path:
+        return f"youtube:{path.strip('/')}"
+    if "youtube.com" in host:
+        if (m := re.search(r"/shorts/([A-Za-z0-9_-]+)", path)):
+            return f"youtube:{m.group(1)}"
+        if (v := parse_qs(u.query).get("v")):
+            return f"youtube:{v[0]}"
+    return f"{host}{path}" if host else None
 
 
 class JobFailed(Exception):
@@ -95,6 +120,17 @@ class Pipeline:
         if url.startswith(UPLOAD_PREFIX):
             await self._run_upload(job_id, url, shared_text)
             return
+        # Someone has saved this post before: use that reading (no download, no AI), and save its places for you.
+        key = post_key(url)
+        cached = self.library.db.post_reading(key) if key else None
+        if cached:
+            metadata = ReelMetadata.model_validate_json(cached[0])
+            result = ExtractionResult.model_validate_json(cached[1])
+            self.store.update(job_id, reel=metadata, status=JobStatus.analyzing, result=result, message="Pinning places on the map")
+            trip_id, reel_id, added = await self.library.save_extraction(
+                metadata, result, progress=lambda msg: self.store.update(job_id, message=msg))
+            self._finish(job_id, len(result.places), added, [], trip_id, reel_id)
+            return
         warnings: list[str] = []
         with tempfile.TemporaryDirectory(prefix="tripit-") as tmp:
             workdir = Path(tmp)
@@ -149,6 +185,11 @@ class Pipeline:
                 images=dict(frames),
             )
 
+        # A full reading of a public post is kept for everyone who saves it next. Partial ones (caption only,
+        # no audio) aren't, so a later save gets a better try.
+        if not warnings and result.places:
+            self.library.db.save_post_reading([key, post_key(reel.metadata.url)],
+                                              reel.metadata.model_dump_json(), result.model_dump_json())
         self._finish(job_id, len(result.places), added, warnings, trip_id, reel_id)
 
     async def _run_upload(self, job_id: str, url: str, note: Optional[str]) -> None:

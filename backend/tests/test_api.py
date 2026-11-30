@@ -3747,3 +3747,18 @@ def test_ai_needs_consent_and_sample_trip(client):
     assert client.get(f"/v1/trips/{made['trip_id']}", headers=owner).status_code == 404
     assert not any(p["city"] == "Lisbon" for p in client.get("/v1/places", headers=owner).json())
     assert client.get("/v1/sample", headers=owner).json() is None
+
+
+def test_a_post_is_read_once_for_everyone(client):
+    a = signup(client, "a@x.com", "secret")
+    b = signup(client, "b@x.com", client.post("/v1/admin/invites", json={}, headers=a).json()["code"])
+    url = "https://www.tiktok.com/@someone/video/7312345678?is_from_webapp=1"
+    first = client.post("/v1/jobs", json={"url": url}, headers=a)
+    assert wait_for(client, first.json()["id"], headers=a)["status"] == "done"
+    calls = len(client.messages.calls)
+    # The same post from someone else, shared as a different link: no second reading.
+    second = client.post("/v1/jobs", json={"url": "https://tiktok.com/@someone/video/7312345678/"}, headers=b)
+    job = wait_for(client, second.json()["id"], headers=b)
+    assert job["status"] == "done" and job["added_places"] > 0
+    assert len(client.messages.calls) == calls
+    assert any(job["reel_id"] in p["reel_ids"] for p in client.get("/v1/places", headers=b).json())

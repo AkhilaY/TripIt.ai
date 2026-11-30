@@ -92,7 +92,7 @@ These match the app's privacy manifest.
 ## 5. In-app purchases (create before submitting)
 
 - **Subscription group:** Plus
-- **Product IDs:** `plus.monthly` and `plus.yearly` (these must match the app)
+- **Product IDs:** `plus.monthly` ($4.99 a month) and `plus.yearly` ($34.99 a year); the IDs must match the app
 - Give each a display name, description, price, review screenshot (the Plus screen) and review notes, then
   add both to this version's submission.
 

@@ -68,9 +68,16 @@ jobs:
         run: |
           count=$(flyctl volumes list --app "$APP" --json | jq 'length')
           if [ "$count" = "0" ]; then
-            flyctl volumes create tripit_data --size 1 --region "$REGION" --app "$APP" --yes
+            flyctl volumes create tripit_data --size 10 --region "$REGION" --app "$APP" --yes
           else
-            echo "Volume exists"
+            # Room for the photo caches and backups: grow a smaller volume to 10 GB (about $1.50 a month).
+            id=$(flyctl volumes list --app "$APP" --json | jq -r '.[0].id')
+            size=$(flyctl volumes list --app "$APP" --json | jq -r '.[0].size_gb')
+            if [ "${size:-10}" -lt 10 ]; then
+              flyctl volumes extend "$id" --size 10 --app "$APP" --yes || echo "Couldn't grow the volume; it keeps working at its current size"
+            else
+              echo "Volume is ${size} GB"
+            fi
           fi
 
       - name: Sync secrets

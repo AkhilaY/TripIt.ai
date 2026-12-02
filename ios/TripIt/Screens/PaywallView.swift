@@ -37,6 +37,7 @@ struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var purchases = Purchases.shared
     @Environment(\.purchase) private var purchaseAction
+    @State private var appleScreen = false  // TestFlight only: buy on Apple's own subscription screen
     @State private var chosen: String = "plus.yearly"
     @State private var notice: Notice?
     @State private var managing = false
@@ -87,6 +88,33 @@ struct PaywallView: View {
                 Alert(title: Text(n.title), message: Text(n.text), dismissButton: .default(Text("OK")))
             }
             .manageSubscriptionsSheet(isPresented: $managing)
+            .sheet(isPresented: $appleScreen) {
+                SubscriptionStoreView(productIDs: Purchases.productIDs)
+                    .onInAppPurchaseCompletion { product, result in
+                        switch result {
+                        case .success(.success(let verification)):
+                            do {
+                                try await purchases.confirm(verification, store: store)
+                                Purchases.report("Apple's screen: purchased \(product.id)")
+                                appleScreen = false
+                                store.show("Welcome to Plus")
+                                dismiss()
+                            } catch {
+                                Purchases.report("Apple's screen: server didn't confirm: \(error.localizedDescription)")
+                                notice = Notice(title: "Couldn't upgrade", text: error.localizedDescription)
+                            }
+                        case .success(.userCancelled):
+                            Purchases.report("Apple's screen: cancelled (\(product.id))")
+                        case .success(.pending):
+                            Purchases.report("Apple's screen: pending")
+                        case .failure(let error):
+                            Purchases.report("Apple's screen: failed: \(String(describing: error))")
+                            notice = Notice(title: "Couldn't upgrade", text: error.localizedDescription)
+                        @unknown default:
+                            Purchases.report("Apple's screen: unknown result")
+                        }
+                    }
+            }
             .task {
                 await store.loadPlan()
                 if purchases.products.isEmpty { await purchases.loadProducts() }
@@ -173,6 +201,10 @@ struct PaywallView: View {
                 .disabled(selected == nil || purchases.busy)
                 Button("Not now") { dismiss() }
                     .font(Theme.text(.subheadline)).foregroundStyle(Theme.link)
+                if Purchases.isSandbox {
+                    Button("Test: use the App Store's own screen") { appleScreen = true }
+                        .font(Theme.text(.footnote)).foregroundStyle(Theme.secondary)
+                }
             }
         }
         .padding(.horizontal, 20).padding(.vertical, 12)

@@ -121,6 +121,14 @@ final class Purchases {
         }
     }
 
+    /// A purchase made on Apple's own subscription screen: confirmed with the server like any other.
+    func confirm(_ result: VerificationResult<StoreKit.Transaction>, store: Store) async throws {
+        try await send(result, store: store)
+    }
+
+    /// TestFlight and development builds buy in Apple's sandbox.
+    static var isSandbox: Bool { Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt" }
+
     private func deliver(_ result: VerificationResult<StoreKit.Transaction>, store: Store) async {
         try? await send(result, store: store)
     }

@@ -21,7 +21,7 @@ final class Purchases {
     func start(store: Store) {
         guard listener == nil else { return }
         listener = Task {
-            for await update in Transaction.updates {
+            for await update in StoreKit.Transaction.updates {
                 await self.deliver(update, store: store)
             }
         }
@@ -54,7 +54,11 @@ final class Purchases {
         }
         let result: Product.PurchaseResult
         do {
-            result = try await action.map { try await $0(product, options: options) } ?? product.purchase(options: options)
+            if let action {
+                result = try await action(product, options: options)
+            } else {
+                result = try await product.purchase(options: options)
+            }
         } catch {
             Self.report("purchase failed: \(String(describing: error))")
             throw error
@@ -70,10 +74,10 @@ final class Purchases {
             return .purchased
         case .pending:
             Self.report("pending")
-            return .pending  // e.g. Ask to Buy: arrives later through Transaction.updates
+            return .pending  // e.g. Ask to Buy: arrives later through StoreKit.Transaction.updates
         case .userCancelled:
             // Sometimes the sheet reports a cancel although the purchase went through: check before giving up.
-            if let latest = await Transaction.latest(for: product.id), case .verified(let tx) = latest, tx.revocationDate == nil,
+            if let latest = await StoreKit.Transaction.latest(for: product.id), case .verified(let tx) = latest, tx.revocationDate == nil,
                (tx.expirationDate ?? .distantFuture) > Date() {
                 Self.report("cancelled, but an entitlement was found; confirming it")
                 try await send(latest, store: store)
@@ -99,7 +103,7 @@ final class Purchases {
         busy = true
         defer { busy = false }
         try await AppStore.sync()
-        for await entitlement in Transaction.currentEntitlements {
+        for await entitlement in StoreKit.Transaction.currentEntitlements {
             try await send(entitlement, store: store)
         }
         await store.loadPlan()
@@ -109,7 +113,7 @@ final class Purchases {
     /// On launch: passes on the current subscription quietly, so the server stays in step if a notification
     /// from Apple went astray.
     func refresh(store: Store) async {
-        for await entitlement in Transaction.currentEntitlements {
+        for await entitlement in StoreKit.Transaction.currentEntitlements {
             try? await send(entitlement, store: store)
         }
     }

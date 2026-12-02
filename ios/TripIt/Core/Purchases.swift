@@ -118,11 +118,11 @@ final class Purchases {
         }
     }
 
-    private func deliver(_ result: VerificationResult<Transaction>, store: Store) async {
+    private func deliver(_ result: VerificationResult<StoreKit.Transaction>, store: Store) async {
         try? await send(result, store: store)
     }
 
-    private func send(_ result: VerificationResult<Transaction>, store: Store) async throws {
+    private func send(_ result: VerificationResult<StoreKit.Transaction>, store: Store) async throws {
         guard case .verified(let transaction) = result, Purchases.productIDs.contains(transaction.productID) else {
             throw PurchaseError.unverified
         }

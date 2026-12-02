@@ -34,8 +34,10 @@ final class Purchases {
             let found = try await Product.products(for: ids)
             products = found.sorted { ($0.subscription?.subscriptionPeriod.unit == .year ? 1 : 0) < ($1.subscription?.subscriptionPeriod.unit == .year ? 1 : 0) }
             loadFailed = found.isEmpty
+            if found.count < ids.count { Self.report("products loaded: \(found.map(\.id)) of \(ids)") }
         } catch {
             loadFailed = true
+            Self.report("products failed to load: \(String(describing: error))")
         }
     }
 
@@ -83,6 +85,7 @@ final class Purchases {
                 try await send(latest, store: store)
                 return .purchased
             }
+            Self.report("cancelled by the App Store sheet, no subscription found (\(product.id))")
             return .cancelled
         @unknown default:
             Self.report("unknown purchase result")

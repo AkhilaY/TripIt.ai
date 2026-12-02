@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import StoreKit
+import SwiftUI  // PurchaseAction (the purchase action SwiftUI gives a view) lives in StoreKit's SwiftUI part
 
 /// Plus, bought in the App Store (StoreKit 2). Each purchase carries the account's token, and its signed transaction
 /// goes to the server, which checks Apple's signature before turning Plus on. Renewals and refunds reach the server

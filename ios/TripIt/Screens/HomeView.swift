@@ -25,11 +25,9 @@ struct HomeView: View {
             .padding(.bottom, 40)
         }
         .background(Theme.background.ignoresSafeArea())
-        // The bar is the band's colour with light text, so the ink runs up behind the clock and the status bar
-        // reads white over it.
+        // The bar is the band's colour, so the stone runs up behind the clock.
         .toolbarBackground(Self.ink, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await store.refresh() }
         .task(id: store.upcomingTrips.first?.id) {
@@ -51,7 +49,7 @@ struct HomeView: View {
 
     // MARK: Board, pass, wallet, your city
 
-    static let ink = Color(red: 0.102, green: 0.090, blue: 0.078)  // the band behind the greeting and passes
+    static let ink = Theme.dynamic(0xE9E6E0, 0x1C1A18)  // stone: the band behind the greeting and passes
 
     /// The top of Home, like a departures board: the date, the greeting with your name, then your trips as passes,
     /// on a near-black band from edge to edge.
@@ -59,12 +57,12 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text([Self.today.string(from: Date()), headerCity].compactMap { $0 }.joined(separator: " · ").uppercased())
-                    .font(Theme.text(.caption2, weight: .medium)).kerning(1.6).foregroundStyle(.white.opacity(0.6))
+                    .font(Theme.text(.caption2, weight: .medium)).kerning(1.6).foregroundStyle(Theme.secondary)
                     .lineLimit(1)
                 Spacer()
-                ProfileButton(onPhoto: true)
+                ProfileButton()
             }
-            Text(greeting).font(Theme.serif(30)).foregroundStyle(.white)
+            Text(greeting).font(Theme.serif(30)).foregroundStyle(Theme.label)
                 .lineLimit(2).minimumScaleFactor(0.75)
                 .padding(.top, 4)
                 .accessibilityAddTraits(.isHeader)
@@ -104,9 +102,9 @@ struct HomeView: View {
         let trips = (store.activeTrip.map { [$0.trip] } ?? []) + store.upcomingTrips.filter { $0.id != store.activeTrip?.trip.id }
         if !trips.isEmpty {
             HStack(alignment: .firstTextBaseline) {
-                Text("Your trips").font(Theme.serif(18)).foregroundStyle(.white)
+                Text("Your trips").font(Theme.serif(18)).foregroundStyle(Theme.label)
                 Spacer()
-                if trips.count > 1 { Text("\(trips.count)").font(Theme.text(.footnote)).foregroundStyle(.white.opacity(0.6)) }
+                if trips.count > 1 { Text("\(trips.count)").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary) }
             }
             .padding(.bottom, 10)
             // Every trip ahead, soonest first: swipe across them.
@@ -117,7 +115,7 @@ struct HomeView: View {
                                               stops: trip.stops, bookings: store.bookings.filter { $0.tripId == trip.id })
                         BoardingPass(info: info) { router.push(.trip(id: trip.id)) }
                             .containerRelativeFrame(.horizontal) { width, _ in width - (trips.count > 1 ? 56 : 40) }
-                            .shadow(color: .black.opacity(0.35), radius: 14, y: 8)
+                            .shadow(color: .black.opacity(0.12), radius: 14, y: 8)
                     }
                 }
                 .scrollTargetLayout()
@@ -129,15 +127,14 @@ struct HomeView: View {
             .sensoryFeedback(.selection, trigger: trips.count)
         } else if !store.saved.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("WHERE TO NEXT?").font(Theme.text(.caption2, weight: .medium)).kerning(2).foregroundStyle(.white.opacity(0.6))
-                Text("Turn your saves into a trip.").font(Theme.serif(22)).foregroundStyle(.white)
+                Text("WHERE TO NEXT?").font(Theme.text(.caption2, weight: .medium)).kerning(2).foregroundStyle(Theme.secondary)
+                Text("Turn your saves into a trip.").font(Theme.serif(22)).foregroundStyle(Theme.label)
                 Button { sheet = .newTrip([], nil) } label: { Text("Plan a trip") }
                     .buttonStyle(PrimaryButtonStyle(compact: true)).fixedSize().padding(.top, 8)
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .environment(\.colorScheme, .dark)  // the button reads on the dark band
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
     }
 

@@ -411,7 +411,7 @@ struct ShareView: View {
 
     private func upgrade(_ message: String) -> some View {
         VStack(alignment: .leading, spacing: 18) {
-            Image(systemName: "sparkles")
+            Image(systemName: "star")
                 .font(.system(size: 34)).foregroundStyle(Palette.gold)
                 .symbolEffect(.bounce, value: message)
             Text("You're out of free saves").font(jost(.title2))
@@ -433,7 +433,7 @@ struct ShareView: View {
 
     private var consent: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Image(systemName: "sparkles").font(.system(size: 30)).foregroundStyle(Palette.gold)
+            Image(systemName: "star").font(.system(size: 30)).foregroundStyle(Palette.gold)
             Text("Reading your posts with AI").font(jost(.title2))
             Text("To find the places in this post, The Travel Edit sends its link, caption, transcript and a few frames to Anthropic's Claude, an AI service. Your name and email aren't sent, and Anthropic doesn't train on it.")
                 .font(jost(.body)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

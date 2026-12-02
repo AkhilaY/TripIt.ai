@@ -19,7 +19,7 @@ struct MainTabs: View {
             .init(tab: .library, title: "Library", symbol: "bookmark"),
             .init(tab: .calendar, title: "Plans", symbol: "calendar"),  // Calendar and Bookings in one
         ]
-        if !store.featuresOff.contains("concierge") { items.append(.init(tab: .concierge, title: "Concierge", symbol: "sparkles")) }
+        if !store.featuresOff.contains("concierge") { items.append(.init(tab: .concierge, title: "Concierge", symbol: "bubble.left.and.bubble.right")) }
         return items
     }
 

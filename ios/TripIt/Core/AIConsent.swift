@@ -58,7 +58,7 @@ struct AIConsentSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Image(systemName: "sparkles").font(.system(size: 30, weight: .light)).foregroundStyle(Theme.gold)
+            Image(systemName: "text.viewfinder").font(.system(size: 30, weight: .light)).foregroundStyle(Theme.gold)
                 .padding(.top, 28)
             Text("Reading your posts with AI").font(Theme.serif(30)).foregroundStyle(Theme.label)
             Text("To find the places in a post, a screenshot or a confirmation, The Travel Edit sends it to Anthropic's Claude, an AI service.")

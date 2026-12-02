@@ -195,7 +195,7 @@ private struct TogetherPicture: View {
                 .foregroundStyle(Theme.label)
             }
             .padding(16)
-            .background(Theme.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .padding(20)
     }

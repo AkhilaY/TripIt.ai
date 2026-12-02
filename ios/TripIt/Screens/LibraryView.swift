@@ -270,7 +270,7 @@ struct LibraryView: View {
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.system(size: 13, weight: .light)).foregroundStyle(Theme.label)
-                            .frame(width: 32, height: 32).background(Theme.background, in: Circle())
+                            .frame(width: 32, height: 32).background(Theme.card, in: Circle())
                     }
                     if !places.isEmpty { PhotoStrip(places: places).padding(.top, 12) }
                 }
@@ -400,7 +400,7 @@ struct VisitPicker: View {
             }
         }
         .padding(4)
-        .background(Theme.background, in: Capsule())
+        .background(Theme.card, in: Capsule())
         .overlay(Capsule().strokeBorder(Theme.chipBorder))
     }
 }
@@ -417,7 +417,7 @@ struct PhotoStrip: View {
             if places.count > 4 {
                 Text("+\(places.count - 3)").font(Theme.text(.subheadline)).foregroundStyle(Theme.label)
                     .frame(maxWidth: .infinity, minHeight: 58)
-                    .background(Theme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             ForEach(0..<max(0, 4 - shown.count - (places.count > 4 ? 1 : 0)), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 58) }
         }

@@ -35,7 +35,7 @@ struct ProfileView: View {
                     }
                     divider
                     NavigationLink(value: Route.taste) {
-                        row("sparkles", "Your travel taste", "Tailors your edits, briefings and concierge", chevron: true)
+                        row("heart", "Your travel taste", "Tailors your edits, briefings and concierge", chevron: true)
                     }
                 }
                 if let plan = store.plan, session.me?.isAdmin != true {
@@ -124,7 +124,7 @@ struct ProfileView: View {
                     Link(destination: AppConfig.baseURL.appendingPathComponent("support")) { row("questionmark.circle", "Help & support", nil, chevron: true) }
                     divider
                     Toggle(isOn: Binding(get: { AIConsent.shared.granted == true }, set: { v in Task { await AIConsent.shared.set(v) } })) {
-                        row("sparkles", "AI reading", nil)
+                        row("text.viewfinder", "AI reading", nil)
                     }
                     .tint(Theme.teal)
                     .padding(.trailing, 16)

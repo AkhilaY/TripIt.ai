@@ -42,7 +42,7 @@ struct TripPlan: View {
             }
             Section {
                 HStack {
-                    Label(plannedBy, systemImage: trip.plannedBy == "claude" ? "sparkles" : "calendar")
+                    Label(plannedBy, systemImage: "calendar")
                         .font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary)
                     Spacer()
                     Picker("Travel", selection: $travelMode) {
@@ -180,7 +180,7 @@ struct TripPlan: View {
                                     }
                                 }
                                 .padding(.leading, 4).padding(.trailing, 12).padding(.vertical, 4)
-                                .background(Theme.background, in: Capsule())
+                                .background(Theme.card, in: Capsule())
                             }
                             .buttonStyle(PressStyle())
                             .contextMenu { moveMenu(place) }

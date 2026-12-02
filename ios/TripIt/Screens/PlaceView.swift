@@ -175,7 +175,7 @@ struct PlaceView: View {
     private func suggestedBanner(_ p: Place, _ trip: TripDetail) -> some View {
         Card(padding: 14) {
             HStack(spacing: 12) {
-                Image(systemName: "sparkles").foregroundStyle(Theme.link)
+                Image(systemName: "lightbulb").foregroundStyle(Theme.link)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Suggested for this trip").font(Theme.text(.subheadline))
                     Text(p.suggestionNote ?? "Suggested for a quiet day").font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
@@ -868,7 +868,7 @@ enum PostNote {
         case .food, .dessert: return "fork.knife"
         case .cafe: return "cup.and.saucer"
         case .drinks, .nightlife: return "wineglass"
-        default: return "sparkle"
+        default: return "mappin"
         }
     }
 }

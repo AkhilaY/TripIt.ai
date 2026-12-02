@@ -21,9 +21,9 @@ struct EditView: View {
             if let edit {
                 content(edit)
             } else if let error {
-                EmptyState(symbol: "sparkles", title: "Couldn't open this edit", text: error).frame(maxHeight: .infinity)
+                EmptyState(symbol: "book.pages", title: "Couldn't open this edit", text: error).frame(maxHeight: .infinity)
             } else if edits != nil {
-                EmptyState(symbol: "sparkles", title: "This edit was refreshed", text: "Open the trip to see the latest ones.")
+                EmptyState(symbol: "book.pages", title: "This edit was refreshed", text: "Open the trip to see the latest ones.")
                     .frame(maxHeight: .infinity)
             } else {
                 SkeletonRows().padding(20).frame(maxHeight: .infinity, alignment: .top)

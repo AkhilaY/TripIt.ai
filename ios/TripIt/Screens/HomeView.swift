@@ -49,7 +49,7 @@ struct HomeView: View {
 
     // MARK: Board, pass, wallet, your city
 
-    static let ink = Theme.dynamic(0xE9E6E0, 0x1C1A18)  // stone: the band behind the greeting and passes
+    static let ink = Theme.background  // the top of Home is the page itself now: the passes sit on the stone
 
     /// The top of Home, like a departures board: the date, the greeting with your name, then your trips as passes,
     /// on a near-black band from edge to edge.
@@ -205,7 +205,7 @@ struct HomeView: View {
                 .padding(.top, 14)
             }
             .padding(18)
-            .background(Theme.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.border))
             .padding(.top, 12)
             .sensoryFeedback(.impact(weight: .light), trigger: shuffle)

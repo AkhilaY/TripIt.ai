@@ -90,7 +90,7 @@ struct PackingView: View {
             .listRowBackground(Color.clear)
         Section {
             Button { Task { await make([:]) } } label: {
-                option("sparkles", Theme.gold, "Make it for me", makeSubtitle)
+                option("checklist", Theme.gold, "Make it for me", makeSubtitle)
             }
             Button { sheet = .importList } label: {
                 option("doc.on.doc", Theme.blue, "Import a list", "Paste one from Notes or anywhere, or copy another trip's list")
@@ -144,7 +144,7 @@ struct PackingView: View {
                         Button { sheet = .importList } label: { Label("Import a list", systemImage: "doc.on.doc") }
                         Button { sheet = .categories } label: { Label("Edit categories", systemImage: "list.bullet.indent") }
                         Button { Task { await make([:]) } } label: {
-                            Label(list.generatedBy == "manual" ? "Add suggestions" : "Make it again", systemImage: "sparkles")
+                            Label(list.generatedBy == "manual" ? "Add suggestions" : "Make it again", systemImage: "checklist")
                         }
                         Button { Task { await make(["carry_on_only": !list.carryOnOnly]) } } label: {
                             Label(list.carryOnOnly ? "Checked bag too" : "Carry-on only", systemImage: "suitcase.rolling")

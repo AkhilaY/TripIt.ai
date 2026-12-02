@@ -599,6 +599,7 @@ async def appstore_purchase(body: AppStorePurchase, request: Request) -> PlanOut
         tx = verify_jws(body.signed_transaction)
         until = plus_until(tx, _bundle_ids())
     except AppStoreError as e:
+        log.warning("App Store purchase from %s not confirmed: %s", user.id, e)
         raise HTTPException(status_code=422, detail=f"Couldn't confirm this purchase with the App Store ({e}).")
     token = account_token(user.id)
     if tx.get("appAccountToken") and tx["appAccountToken"].lower() != token:

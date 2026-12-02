@@ -22,7 +22,7 @@ struct EditPlaceView: View {
             } else if let item {
                 content(item)
             } else if let error {
-                EmptyState(symbol: "sparkles", title: "Couldn't open this place", text: error)
+                EmptyState(symbol: "mappin.slash", title: "Couldn't open this place", text: error)
                     .frame(maxHeight: .infinity)
             } else {
                 SkeletonRows(count: 3).padding(20).frame(maxHeight: .infinity, alignment: .top)
@@ -89,7 +89,7 @@ struct EditPlaceView: View {
                         Label(String(format: "%.1f", rating) + (it.ratingCount.map { " · \(Fmt.count($0)) reviews" } ?? ""), systemImage: "star.fill")
                             .font(Theme.text(.subheadline)).foregroundStyle(Theme.gold)
                     }
-                    Label("New to you: from \(editTitle)", systemImage: "sparkles")
+                    Label("New to you: from \(editTitle)", systemImage: "book.pages")
                         .font(Theme.text(.footnote)).foregroundStyle(Theme.gold)
                 }
                 .listRowBackground(Color.clear)

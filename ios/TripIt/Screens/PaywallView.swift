@@ -36,6 +36,7 @@ struct PaywallView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var purchases = Purchases.shared
+    @Environment(\.purchase) private var purchaseAction
     @State private var chosen: String = "plus.yearly"
     @State private var notice: Notice?
     @State private var managing = false
@@ -68,7 +69,7 @@ struct PaywallView: View {
                     Card(padding: 16) {
                         VStack(alignment: .leading, spacing: 14) {
                             perk("infinity", "Unlimited video saves", "Every TikTok, Instagram and YouTube post you share, with no monthly count.")
-                            perk("sparkles", "Every place and event found for you", "Restaurants, bars, sights and dated events from each post, ready to plan with.")
+                            perk("mappin.and.ellipse", "Every place and event found for you", "Restaurants, bars, sights and dated events from each post, ready to plan with.")
                             perk("photo.on.rectangle", "Screenshots and map links stay free", "On every plan, as many as you like.")
                         }
                     }
@@ -182,7 +183,7 @@ struct PaywallView: View {
         guard let product = selected else { return }
         Task {
             do {
-                switch try await purchases.buy(product, store: store) {
+                switch try await purchases.buy(product, store: store, action: purchaseAction) {
                 case .purchased:
                     store.show("Welcome to Plus")
                     dismiss()

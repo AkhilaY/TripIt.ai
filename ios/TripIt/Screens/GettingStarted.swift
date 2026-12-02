@@ -88,7 +88,7 @@ struct GettingStartedView: View {
     private func mockPlace(_ symbol: String, _ name: String, _ detail: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(Theme.label)
-                .frame(width: 40, height: 40).background(Theme.background, in: RoundedRectangle(cornerRadius: 10))
+                .frame(width: 40, height: 40).background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(Theme.text(.subheadline, weight: .medium)).foregroundStyle(Theme.label).lineLimit(1)
                 Text(detail).font(Theme.text(.caption)).foregroundStyle(Theme.secondary)

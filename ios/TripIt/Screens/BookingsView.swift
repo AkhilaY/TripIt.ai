@@ -592,7 +592,7 @@ struct BookingCard: View {
                         Button { router.push(.place(id: placeId, tripId: booking.tripId)) } label: { Label("Open place", systemImage: "mappin") }
                     }
                     if let origin = lounges {
-                        Button(action: onLounges) { Label("Lounges at \(origin)", systemImage: "sparkles") }
+                        Button(action: onLounges) { Label("Lounges at \(origin)", systemImage: "cup.and.saucer") }
                     }
                 }
                 .font(Theme.text(.footnote))

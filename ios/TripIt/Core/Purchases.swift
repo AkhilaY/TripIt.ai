@@ -42,25 +42,54 @@ final class Purchases {
 
     enum Outcome { case purchased, pending, cancelled }
 
-    /// Buys Plus. The server confirms it before this returns `.purchased`.
-    func buy(_ product: Product, store: Store) async throws -> Outcome {
+    /// Buys Plus. The server confirms it before this returns `.purchased`. `action` is SwiftUI's purchase action,
+    /// which shows Apple's sheet over the screen you're on; without it the product buys directly.
+    func buy(_ product: Product, store: Store, action: PurchaseAction? = nil) async throws -> Outcome {
         busy = true
         defer { busy = false }
         var options: Set<Product.PurchaseOption> = []
         if let token = store.plan?.accountToken, let uuid = UUID(uuidString: token) {
             options.insert(.appAccountToken(uuid))
         }
-        switch try await product.purchase(options: options) {
-        case .success(let result):
-            try await send(result, store: store)
+        let result: Product.PurchaseResult
+        do {
+            result = try await action.map { try await $0(product, options: options) } ?? product.purchase(options: options)
+        } catch {
+            Self.report("purchase failed: \(String(describing: error))")
+            throw error
+        }
+        switch result {
+        case .success(let verification):
+            do {
+                try await send(verification, store: store)
+            } catch {
+                Self.report("server didn't confirm: \(error.localizedDescription)")
+                throw error
+            }
             return .purchased
         case .pending:
+            Self.report("pending")
             return .pending  // e.g. Ask to Buy: arrives later through Transaction.updates
         case .userCancelled:
+            // Sometimes the sheet reports a cancel although the purchase went through: check before giving up.
+            if let latest = await Transaction.latest(for: product.id), case .verified(let tx) = latest, tx.revocationDate == nil,
+               (tx.expirationDate ?? .distantFuture) > Date() {
+                Self.report("cancelled, but an entitlement was found; confirming it")
+                try await send(latest, store: store)
+                return .purchased
+            }
             return .cancelled
         @unknown default:
+            Self.report("unknown purchase result")
             return .cancelled
         }
+    }
+
+    /// Passes what happened during a purchase to error reporting (no personal details), so a purchase that stops
+    /// can be traced.
+    static func report(_ message: String) {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        Task { try? await API.shared.call("POST", "/v1/client-errors", ["source": "ios", "message": "Plus purchase: " + message, "version": version]) }
     }
 
     /// Restore Purchases: asks the App Store for this Apple ID's subscriptions and passes the current one on.

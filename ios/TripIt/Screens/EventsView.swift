@@ -119,7 +119,7 @@ struct EventsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Chip(text: e.genre ?? Self.categoryLabel(e.category))
-                    if e.match { Chip(text: "For you", symbol: "sparkles", color: Theme.gold) }
+                    if e.match { Chip(text: "For you", symbol: "heart", color: Theme.gold) }
                     if e.status == "postponed" || e.status == "rescheduled" { Chip(text: e.status.capitalized, color: Theme.warn) }
                 }
                 Text(e.name).font(Theme.serif(20)).foregroundStyle(Theme.label).fixedSize(horizontal: false, vertical: true)

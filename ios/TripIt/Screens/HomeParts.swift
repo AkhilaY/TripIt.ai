@@ -51,12 +51,17 @@ struct CityWallet: View {
             }
             ZStack(alignment: .top) {
                 ForEach(Array(groups.enumerated()), id: \.element.id) { i, city in
+                    // The menu goes on before the card is moved into the stack, so pressing and holding lifts the
+                    // card itself (not an empty space where it was) and shows Open under it.
                     Button { onOpen(city) } label: { card(city) }
                         .buttonStyle(PressStyle())
-                        .offset(y: gap * CGFloat(i))
+                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .contextMenu {
                             Button { onOpen(city) } label: { Label("Open \(city.name)", systemImage: "arrow.up.right") }
+                        } preview: {
+                            card(city).frame(width: 340)
                         }
+                        .offset(y: gap * CGFloat(i))
                 }
             }
             .frame(height: height, alignment: .top)

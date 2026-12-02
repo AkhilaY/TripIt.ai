@@ -253,7 +253,7 @@ struct PlaceRow: View {
         if Category(place.category) == .event {
             out.append(ChipItem(text: place.eventDate.map(Fmt.shortDay) ?? "Date TBC", symbol: "calendar", color: Theme.secondary))
         }
-        if place.suggested { out.append(ChipItem(text: "Suggested", symbol: "sparkles", color: Theme.gold)) }
+        if place.suggested { out.append(ChipItem(text: "Suggested", symbol: "lightbulb", color: Theme.gold)) }
         if place.shownNeed == "required" {
             out.append(ChipItem(text: place.bookingKind == "tickets" ? "Tickets needed" : "Book ahead", symbol: nil, color: Theme.warn))
         }
@@ -508,7 +508,7 @@ struct RoundIconButton: View {
             Image(systemName: symbol).font(.system(size: 17, weight: .light))
                 .foregroundStyle(Theme.label)
                 .frame(width: 44, height: 44)
-                .background(Theme.background, in: Circle())
+                .background(Theme.card, in: Circle())
                 .shadow(color: Color(red: 0.1, green: 0.07, blue: 0.04).opacity(0.08), radius: 9, y: 4)
                 .frame(width: 48, height: 48)
                 .contentShape(Rectangle())

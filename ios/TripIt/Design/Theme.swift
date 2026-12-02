@@ -9,9 +9,9 @@ enum Theme {
     static let accentInk = dynamic(0xFFFFFF, 0x19110B)  // text on the accent
     static let gold = dynamic(0x6F6A66, 0xA8A29C)  // was gold; now the quiet grey for eyebrows and small notes
     static let link = dynamic(0x19110B, 0xFFFFFF)  // text buttons
-    static let background = dynamic(0xFAFAF8, 0x000000)  // porcelain
+    static let background = dynamic(0xE9E6E0, 0x000000)  // stone pages by day, black by night
     static let card = dynamic(0xFFFFFF, 0x161514)  // cards that sit on the background (passes, tickets)
-    static let cell = dynamic(0xF6F5F3, 0x161514)  // panels
+    static let cell = dynamic(0xFFFFFF, 0x161514)  // panels: white cards on the stone
     static let label = dynamic(0x19110B, 0xF5F2EE)
     static let secondary = dynamic(0x6F6A66, 0xA8A29C)
     static let tertiary = dynamic(0x9A9590, 0x6B6763)

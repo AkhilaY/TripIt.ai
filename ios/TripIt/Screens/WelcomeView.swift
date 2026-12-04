@@ -58,10 +58,10 @@ struct WelcomeView: View {
             Spacer(minLength: 0)
 
             VStack(spacing: 10) {
-                Text("Your saved places")
+                Text("SAVED. EDITED. BOOKED.")
                     .font(Theme.text(.body)).kerning(0.7)
                     .foregroundStyle(.white.opacity(0.9))
-                Text("From a Reel you loved\nto a trip you\u{2019}ll take.")
+                Text("Your feed,\nedited into journeys.")
                     .font(Theme.serif(26))
                     .lineSpacing(4)
                     .foregroundStyle(.white)

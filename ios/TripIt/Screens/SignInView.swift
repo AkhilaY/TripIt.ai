@@ -28,7 +28,7 @@ struct SignInView: View {
                 VStack(spacing: 14) {
                     Image("Wordmark").resizable().scaledToFit().frame(width: 190)
                         .accessibilityLabel("The Travel Edit")
-                    Text("Every place you save from TikTok and Instagram, ready for your next trip.")
+                    Text("Where the places you save become the places you go.")
                         .font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
                 }
                 .padding(.top, 40)

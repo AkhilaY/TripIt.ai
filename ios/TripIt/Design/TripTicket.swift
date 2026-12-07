@@ -159,6 +159,7 @@ struct BoardingPass: View {
                 }
         }
         .frame(height: Self.height)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)  // a fixed-size ticket: larger text would be cut off
         .foregroundStyle(ink)
         .clipShape(TicketShape(cut: Self.topHeight), style: FillStyle(eoFill: true))  // the notches are holes
         .contentShape(Rectangle())

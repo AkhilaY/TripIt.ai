@@ -5,6 +5,7 @@ import SwiftUI
 struct GettingStartedView: View {
     let store: Store
     let router: Router
+    var offerSample = true  // from Profile → Help it ends with "Done" instead
     let onDone: () -> Void
     @State private var page = 0
     @State private var busy = false
@@ -17,13 +18,10 @@ struct GettingStartedView: View {
             }
             .frame(height: 44).padding(.horizontal, 24)
             TabView(selection: $page) {
-                slide(0, "Save places from any post",
-                      "Found somewhere on TikTok or Instagram? Share it to The Travel Edit and every place in it is saved.") { shareSteps }
-                slide(1, "Every place, found and filed",
-                      "We read the caption, what's said and what's shown, find each place on the map and file it by city.") { found }
-                slide(2, "Days built around your bookings",
-                      "Add your flights and hotel, then drop your saved places into the gaps. Sort them by city in one tap.") { plan }
-                finish.tag(3)
+                slide(0, "See it. Share it.", "From TikTok or Instagram, one tap.", tint: 0xE7DCCB) { shareSteps }
+                slide(1, "Every place, found.", "Mapped and filed by city for you.", tint: 0xD6DDD2) { found }
+                slide(2, "Days that flow.", "Your bookings and places, in order.", tint: 0xD3DAE0) { plan }
+                if offerSample { finish.tag(3) } else { done.tag(3) }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .sensoryFeedback(.selection, trigger: page)
@@ -42,13 +40,15 @@ struct GettingStartedView: View {
         .background(Theme.background.ignoresSafeArea())
     }
 
-    private func slide<Picture: View>(_ tag: Int, _ title: String, _ text: String, @ViewBuilder picture: () -> Picture) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
+    private func slide<Picture: View>(_ tag: Int, _ title: String, _ text: String, tint: UInt32,
+                                      @ViewBuilder picture: () -> Picture) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
             picture()
-                .frame(maxWidth: .infinity)
-                .padding(18)
-                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            Text(title).font(Theme.serif(30)).foregroundStyle(Theme.label)
+                .padding(20)
+                .frame(maxWidth: .infinity, minHeight: 300)
+                .background(Color(hex: tint), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .environment(\.colorScheme, .light)
+            Text(title).font(Theme.serif(34)).foregroundStyle(Theme.label).padding(.top, 8)
             Text(text).font(Theme.text(.body)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
@@ -122,6 +122,18 @@ struct GettingStartedView: View {
     }
 
     // MARK: Last page
+
+    /// From Help: a simple close instead of the sample trip.
+    private var done: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            Text("That's it.").font(Theme.serif(34)).foregroundStyle(Theme.label)
+            Text("Share a post any time to start saving.").font(Theme.text(.body)).foregroundStyle(Theme.secondary)
+            Spacer()
+            Button("Done") { onDone() }.buttonStyle(PrimaryButtonStyle()).padding(.bottom, 12)
+        }
+        .padding(.horizontal, 24)
+    }
 
     private var finish: some View {
         VStack(alignment: .leading, spacing: 18) {

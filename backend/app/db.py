@@ -1115,6 +1115,13 @@ class Database:
         rows = self._rows(f"SELECT * FROM jobs WHERE 1{mine} ORDER BY created_at DESC LIMIT ?", (*args, limit))
         return [self._job(r) for r in rows]
 
+    def finished_jobs(self) -> int:
+        """How many of your imports have finished (any outcome): 0 means this is your first save."""
+        mine, args = _mine()
+        rows = self._rows(f"SELECT COUNT(*) AS n FROM jobs WHERE status IN (?, ?){mine}",
+                          (JobStatus.done.value, JobStatus.failed.value, *args))
+        return int(rows[0]["n"]) if rows else 0
+
     def reusable_job(self, url: str) -> Optional[Job]:
         """A job for this URL that's still running, or finished with its places still saved."""
         rows = self._rows(

@@ -46,7 +46,7 @@ struct LibraryView: View {
                     searchResults
                 } else if store.saved.isEmpty && store.realTrips.isEmpty {
                     EmptyState(symbol: "bookmark", title: "Nothing saved yet",
-                               text: "Share a TikTok or Instagram post to The Travel Edit, paste a link, or search for a place. Places file themselves by city.") {
+                               text: "Share a TikTok or Instagram post to The Travel Edit, or search for a place.\n\nDon't see it when you share? Scroll the row of apps to More and turn on The Travel Edit.") {
                         Button { router.addRequest = Router.AddRequest() } label: { Label("Save a place", systemImage: "plus") }
                             .buttonStyle(PrimaryButtonStyle()).frame(maxWidth: 220)
                     }

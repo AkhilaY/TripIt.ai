@@ -3,6 +3,7 @@ import UserNotifications
 
 /// Your account and settings (opened from the person button at the top right).
 struct ProfileView: View {
+    @State private var walkthrough = false
     @AppStorage(TripReminders.enabledKey) private var tripReminders = true
     @Environment(Session.self) private var session
     @Environment(Store.self) private var store
@@ -121,6 +122,8 @@ struct ProfileView: View {
                     Button { confirmSignOut = true } label: { row("rectangle.portrait.and.arrow.right", "Sign out", nil) }
                 }
                 group("About") {
+                    Button { walkthrough = true } label: { row("book", "How The Travel Edit works", nil, chevron: true) }
+                    divider
                     Link(destination: AppConfig.baseURL.appendingPathComponent("support")) { row("questionmark.circle", "Help & support", nil, chevron: true) }
                     divider
                     Toggle(isOn: Binding(get: { AIConsent.shared.granted == true }, set: { v in Task { await AIConsent.shared.set(v) } })) {
@@ -152,6 +155,12 @@ struct ProfileView: View {
             home = try? await API.shared.get("/v1/home", as: HomeSetting?.self)
         }
         .sheet(item: $paywall) { PaywallView(request: $0).environment(store) }
+        .fullScreenCover(isPresented: $walkthrough) {
+            GettingStartedView(store: store, router: router, offerSample: store.sampleTripId == nil && store.realTrips.isEmpty) {
+                walkthrough = false
+            }
+            .environment(store).environment(router)
+        }
         .alert("Your name", isPresented: $editingName) {
             TextField("First name", text: $nameText).textContentType(.givenName)
             Button("Cancel", role: .cancel) {}

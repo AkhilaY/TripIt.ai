@@ -66,6 +66,14 @@ struct EditsTabView: View {
                 if edits.isEmpty {
                     Text("Save a few places and tomorrow's issue is made from them.")
                         .font(Theme.text(.subheadline)).foregroundStyle(.white.opacity(0.85)).padding(.top, 10)
+                    if store.saved.isEmpty && store.sampleTripId == nil {
+                        Button { Task { _ = await store.makeSample() } } label: {
+                            Text("Preview with a sample trip to Lisbon").font(Theme.text(.subheadline, weight: .medium))
+                                .foregroundStyle(.black).padding(.horizontal, 16).padding(.vertical, 10)
+                                .background(.white, in: Capsule())
+                        }
+                        .padding(.top, 12)
+                    }
                 }
                 ForEach(Array(edits.enumerated()), id: \.element.id) { i, edit in
                     Button { touched = edit.id; router.push(edit.route) } label: {

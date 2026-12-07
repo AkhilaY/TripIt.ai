@@ -70,6 +70,8 @@ class Pipeline:
         # Screenshots wait here until their import succeeds (so a failed one can be retried).
         self.uploads = uploads_dir or Path(settings.database_path).parent / "uploads"
         self._semaphore = asyncio.Semaphore(settings.max_concurrent_jobs)
+        # One extra slot kept for someone's very first save, so a new person never waits behind a queue.
+        self._first = asyncio.Semaphore(1)
         self.on_finished = None  # optional callback(job) after an import finishes or fails
 
     def save_upload(self, images: list[bytes]) -> str:
@@ -86,7 +88,9 @@ class Pipeline:
         return self.uploads / token if re.fullmatch(r"[0-9a-f]{32}", token) else None
 
     async def run(self, job_id: str, url: str, shared_text: Optional[str]) -> None:
-        async with self._semaphore:
+        first = self.store.db.finished_jobs() == 0
+        slot = self._first if first and self._semaphore.locked() else self._semaphore
+        async with slot:
             token = CURRENT_JOB.set(job_id)
             try:
                 await self._run(job_id, url, shared_text)

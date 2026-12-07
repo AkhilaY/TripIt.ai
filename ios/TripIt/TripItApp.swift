@@ -38,7 +38,10 @@ struct RootView: View {
     @AppStorage(RootView.pendingJoinKey) private var pendingJoin = ""
     static let pendingJoinKey = "pendingJoin"
 
+    @State private var launching = true  // the departure-board opening, once per launch
+
     var body: some View {
+        ZStack {
         Group {
             switch session.phase {
             case .checking:
@@ -47,6 +50,12 @@ struct RootView: View {
                 WelcomeView()
             case .signedIn:
                 MainTabs()
+            }
+        }
+            if launching {
+                LaunchBoard { withAnimation(.easeOut(duration: 0.3)) { launching = false } }
+                    .transition(.opacity)
+                    .zIndex(1)
             }
         }
         // The welcome screen sits on dark scenery, so it (and its sign-in sheet) is always dark.

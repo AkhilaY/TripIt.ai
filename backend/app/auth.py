@@ -201,6 +201,38 @@ class Accounts:
         self.db._exec("UPDATE users SET name = ? WHERE id = ?", (" ".join(name.split())[:80], user.id))
         return self.get_user(user.id)
 
+    def start_reset(self, email: str) -> Optional[str]:
+        """A 6-digit code for resetting this email's password, valid for 30 minutes; None when there's no account
+        with a password for it (the caller says the same either way, so emails can't be probed)."""
+        key = email.strip().lower()
+        rows = self.db._rows("SELECT password_hash FROM users WHERE email = ?", (key,))
+        if not rows or not rows[0]["password_hash"]:
+            return None
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        expires = datetime.now(timezone.utc) + timedelta(minutes=30)
+        self.db._exec("INSERT OR REPLACE INTO password_resets (email, code_hash, expires_at, attempts) VALUES (?, ?, ?, 0)",
+                      (key, _hash(code), expires.isoformat()))
+        return code
+
+    def finish_reset(self, email: str, code: str, new: str) -> User:
+        """Sets a new password with the code from the email. Five wrong codes and it has to be sent again."""
+        key = email.strip().lower()
+        rows = self.db._rows("SELECT code_hash, expires_at, attempts FROM password_resets WHERE email = ?", (key,))
+        if not rows or rows[0]["expires_at"] < datetime.now(timezone.utc).isoformat() or rows[0]["attempts"] >= 5:
+            raise AuthError("That code has expired. Ask for a new one.")
+        if not secrets.compare_digest(rows[0]["code_hash"], _hash(code.strip())):
+            self.db._exec("UPDATE password_resets SET attempts = attempts + 1 WHERE email = ?", (key,))
+            raise AuthError("That code isn't right. Check the email and try again.")
+        valid_password(new)
+        user = self.by_email(key)
+        if user is None:
+            raise AuthError("That code has expired. Ask for a new one.")
+        self.db._exec("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new), user.id))
+        self.db._exec("DELETE FROM password_resets WHERE email = ?", (key,))
+        self.db._exec("DELETE FROM sessions WHERE user_id = ?", (user.id,))  # signed out everywhere else
+        self._failures.pop(key, None)
+        return user
+
     def change_password(self, user: User, current: str, new: str) -> None:
         rows = self.db._rows("SELECT password_hash FROM users WHERE id = ?", (user.id,))
         if not rows or not check_password(current, rows[0]["password_hash"]):

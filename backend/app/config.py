@@ -113,6 +113,11 @@ class Settings(BaseSettings):
     # Features switched off, comma separated: events, concierge, menus, lounges, calendar, chatgpt, booking_needs, discover.
     # The apps hide them and their endpoints answer 404. fly.toml sets the list for the first App Store version.
     features_off: str = ""
+    # Email (password reset codes) through Resend (resend.com). Without a key, "Forgot password?" says to
+    # contact support instead. EMAIL_FROM must be on a domain verified with Resend.
+    resend_api_key: str = ""
+    email_from: str = "The Travel Edit <hello@traveledit.app>"
+
     # Sign in with Apple: the app's bundle ID(s), comma separated. Defaults to APNS_TOPIC, which is the bundle ID.
     apple_client_ids: str = ""
     # Optional: a Sign in with Apple key (.p8, its key ID; team defaults to APNS_TEAM_ID), so deleting an account

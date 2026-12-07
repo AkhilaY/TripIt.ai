@@ -42,6 +42,17 @@ final class Session {
         start(out)
     }
 
+    /// "Forgot password?": emails a 6-digit code (the server says the same whether or not the account exists).
+    func sendResetCode(email: String) async throws {
+        try await API.shared.call("POST", "/v1/auth/forgot", ["email": email])
+    }
+
+    /// Sets a new password with the emailed code and signs in.
+    func resetPassword(email: String, code: String, password: String) async throws {
+        let out: SessionOut = try await API.shared.post("/v1/auth/reset", ["email": email, "code": code, "password": password])
+        start(out)
+    }
+
     func signInWithApple(token: String, code: String?, nonce: String, name: String) async throws {
         let out: SessionOut = try await API.shared.post("/v1/auth/apple",
                                                         ["identity_token": token, "authorization_code": code, "nonce": nonce, "name": name])

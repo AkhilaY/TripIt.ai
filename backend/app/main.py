@@ -34,7 +34,7 @@ from .lounges import LoungeService
 from . import tripcheck
 from .schedule import day_times
 from .exports import ExportError, ics, kml, schedule
-from . import cityphotos, sample, tripdoc
+from . import cityphotos, mail, sample, tripdoc
 from .cityphotos import CityPhotos
 from .geocode import GooglePlacesGeocoder, NoGeocoder, clean_website, make_geocoder
 from .jobs import JobStore
@@ -551,6 +551,44 @@ async def sign_in(body: SignInRequest, request: Request, response: Response) -> 
         user = _accounts(request).sign_in(body.email, body.password)
     except AuthError as e:
         raise HTTPException(status_code=401, detail=str(e))
+    return _start_session(request, response, user)
+
+
+class ForgotRequest(BaseModel):
+    email: str = Field(max_length=200)
+
+
+class ResetRequest(BaseModel):
+    email: str = Field(max_length=200)
+    code: str = Field(max_length=12)
+    password: str = Field(max_length=200)
+
+
+@app.post("/v1/auth/forgot", status_code=202)
+async def forgot_password(body: ForgotRequest, request: Request,
+                          settings: Annotated[Settings, Depends(get_settings)]) -> dict:
+    """Emails a 6-digit code for setting a new password. Says the same whether or not there's an account, so it
+    can't be used to find out who has one."""
+    _throttle_auth(request)
+    if not settings.resend_api_key:
+        raise HTTPException(status_code=503, detail="Password reset by email isn't set up yet. Contact support to reset it.")
+    code = _accounts(request).start_reset(body.email)
+    if code:
+        await mail.send(settings.resend_api_key, settings.email_from, body.email.strip().lower(),
+                        "Your Travel Edit code",
+                        f"Your code to set a new password is {code}\n\nIt works for 30 minutes. If you didn't ask for it, "
+                        "you can ignore this email; your password hasn't changed.\n\nThe Travel Edit")
+    return {"sent": True}
+
+
+@app.post("/v1/auth/reset", response_model=SessionOut)
+async def reset_password(body: ResetRequest, request: Request, response: Response) -> SessionOut:
+    """Sets a new password with the emailed code, signs out everywhere else, and signs in here."""
+    _throttle_auth(request)
+    try:
+        user = _accounts(request).finish_reset(body.email, body.code, body.password)
+    except AuthError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     return _start_session(request, response, user)
 
 

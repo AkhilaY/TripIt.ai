@@ -7,6 +7,7 @@ struct SignInView: View {
     @Environment(Session.self) private var session
     @Environment(\.colorScheme) private var colorScheme
     @State private var joining: Bool
+    @State private var forgot = false
     @State private var email = ""
     @State private var password = ""
     @State private var name = ""
@@ -77,6 +78,12 @@ struct SignInView: View {
                 }
                 .autocorrectionDisabled()
 
+                if !joining {
+                    Button("Forgot password?") { forgot = true }
+                        .font(Theme.text(.footnote)).foregroundStyle(Theme.secondary)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+
                 if let error {
                     Text(error).font(Theme.text(.subheadline)).foregroundStyle(Theme.danger).multilineTextAlignment(.center)
                 }
@@ -95,6 +102,7 @@ struct SignInView: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background.ignoresSafeArea())
         .onChange(of: joining) { _, _ in error = nil }
+        .sheet(isPresented: $forgot) { ForgotPasswordSheet(email: email) }
     }
 
     private func field(_ title: String, text: Binding<String>, field: Field) -> some View {
@@ -156,5 +164,74 @@ struct SignInView: View {
 
     static func sha256(_ input: String) -> String {
         SHA256.hash(data: Data(input.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+
+/// "Forgot password?": a 6-digit code by email, then a new password. Signs in when it's set.
+private struct ForgotPasswordSheet: View {
+    @State var email: String
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var sent = false
+    @State private var code = ""
+    @State private var password = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if !sent {
+                    Section {
+                        TextField("Email", text: $email)
+                            .textContentType(.username).keyboardType(.emailAddress)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    } footer: {
+                        Text("We'll email you a 6-digit code.")
+                    }
+                } else {
+                    Section {
+                        TextField("6-digit code", text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode)
+                        SecureField("New password (at least 8 characters)", text: $password).textContentType(.newPassword)
+                    } footer: {
+                        Text("Sent to \(email). Check spam if it isn't there in a minute.")
+                    }
+                }
+                if let error {
+                    Text(error).font(Theme.text(.subheadline)).foregroundStyle(Theme.danger)
+                }
+            }
+            .tripBackground()
+            .navigationTitle(sent ? "New password" : "Reset password")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if busy { ProgressView() } else {
+                        Button(sent ? "Save" : "Send code") { Task { await go() } }
+                            .disabled(sent ? code.count < 6 || password.count < 8 : !email.contains("@"))
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func go() async {
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            if sent {
+                try await session.resetPassword(email: email.trimmingCharacters(in: .whitespaces), code: code, password: password)
+                dismiss()
+            } else {
+                try await session.sendResetCode(email: email.trimmingCharacters(in: .whitespaces))
+                withAnimation { sent = true }
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 }

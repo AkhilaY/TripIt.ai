@@ -3818,3 +3818,28 @@ def test_sign_in_attempts_are_limited_per_address(client):
     codes = [client.post("/v1/auth/login", json={"email": f"n{i}@x.com", "password": "wrong horse"}).status_code for i in range(22)]
     assert codes[0] == 401 and codes[-1] == 429
     main_module._AUTH_HITS.clear()
+
+
+def test_forgot_password_by_emailed_code(client, monkeypatch):
+    from app import main as main_module
+    sent = []
+
+    async def fake_send(key, sender, to, subject, text):
+        sent.append((to, text))
+        return True
+
+    monkeypatch.setattr(main_module.mail, "send", fake_send)
+    signup(client, "me@x.com", "secret", password="old password 1")
+    assert client.post("/v1/auth/forgot", json={"email": "me@x.com"}).status_code == 503  # no email service yet
+    client.app.dependency_overrides[main_module.get_settings]().resend_api_key = "re_test"
+    assert client.post("/v1/auth/forgot", json={"email": "nobody@x.com"}).json() == {"sent": True} and not sent
+    client.post("/v1/auth/forgot", json={"email": "Me@X.com"})
+    code = next(w for w in sent[-1][1].split() if w.isdigit() and len(w) == 6)
+    bad = client.post("/v1/auth/reset", json={"email": "me@x.com", "code": "000000" if code != "000000" else "111111", "password": "new password 2"})
+    assert bad.status_code == 422
+    ok = client.post("/v1/auth/reset", json={"email": "me@x.com", "code": code, "password": "new password 2"})
+    assert ok.status_code == 200 and ok.json()["token"]
+    client.cookies.clear()
+    assert client.post("/v1/auth/login", json={"email": "me@x.com", "password": "new password 2"}).status_code == 200
+    again = client.post("/v1/auth/reset", json={"email": "me@x.com", "code": code, "password": "another one 3"})
+    assert again.status_code == 422  # a code works once

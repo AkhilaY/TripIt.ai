@@ -1,8 +1,8 @@
 name: Recent Plus purchases
 
 # Prints what the app and server logged about recent Plus purchases (outcomes and App Store errors only, with
-# ids and links removed), to see where a purchase stops. Read-only. Runs from the Actions tab, or when this file
-# changes.
+# ids and links removed), and whether App Store Connect has everything a purchase needs, to see where one stops.
+# Read-only. Runs from the Actions tab, or when this file changes.
 on:
   workflow_dispatch:
   push:
@@ -27,3 +27,19 @@ jobs:
             | grep -E "Plus purchase|App Store|plan/appstore" \
             | sed -E 's#https?://[^ ]+#<link>#g; s#[0-9a-f]{12,}#<id>#g; s#[0-9a-f-]{36}#<id>#g; s#[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+#<email>#g' \
             | tail -40 || true
+
+  setup:
+    name: Subscription setup in App Store Connect
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      TRIPIT_BUNDLE_ID: ${{ secrets.TRIPIT_BUNDLE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the subscriptions
+        run: |
+          pip install --quiet cryptography==50.0.1
+          python ios/scripts/asc_subscriptions.py

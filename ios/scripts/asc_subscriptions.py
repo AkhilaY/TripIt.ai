@@ -77,7 +77,12 @@ def main() -> None:
     show("App price schedule", lambda: "set" if get(f"/v1/apps/{app}/appPriceSchedule").get("data") else "not set")
 
     def territories() -> str:
-        got = get(f"/v1/apps/{app}/appAvailabilityV2")["data"]
+        try:
+            got = get(f"/v1/apps/{app}/appAvailabilityV2")["data"]
+        except Refused as e:
+            if str(e).startswith("404"):
+                return "NOT SET UP (Pricing and Availability)"
+            raise
         rows = get(f"/v2/appAvailabilities/{got['id']}/territoryAvailabilities", limit=200, include="territory")["data"]
         usa = [r for r in rows if (r["relationships"]["territory"].get("data") or {}).get("id") == "USA"]
         return f"{sum(bool(r['attributes'].get('available')) for r in rows)} on; USA {attrs(usa[0], 'available', 'contentStatuses') if usa else 'missing'}"

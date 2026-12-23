@@ -14,6 +14,9 @@ final class Purchases {
     var products: [Product] = []
     var busy = false
     var loadFailed = false
+    /// TestFlight only: how the last attempt ended, shown on the upgrade screen. App Review also runs in the test
+    /// store, so take this off the screen before submitting.
+    var lastAttempt: String?
 
     private var listener: Task<Void, Never>?
 
@@ -49,7 +52,9 @@ final class Purchases {
     /// which shows Apple's sheet over the screen you're on; without it the product buys directly.
     func buy(_ product: Product, store: Store, action: PurchaseAction? = nil) async throws -> Outcome {
         busy = true
+        lastAttempt = nil
         defer { busy = false }
+        let started = Date()
         var options: Set<Product.PurchaseOption> = []
         if let token = store.plan?.accountToken, let uuid = UUID(uuidString: token) {
             options.insert(.appAccountToken(uuid))
@@ -62,7 +67,7 @@ final class Purchases {
                 result = try await product.purchase(options: options)
             }
         } catch {
-            Self.report("purchase failed: \(String(describing: error))")
+            await note("failed: \(String(describing: error))", product, since: started)
             throw error
         }
         switch result {
@@ -85,12 +90,26 @@ final class Purchases {
                 try await send(latest, store: store)
                 return .purchased
             }
-            Self.report("cancelled by the App Store sheet, no subscription found (\(product.id))")
+            await note("cancelled by the App Store", product, since: started)
             return .cancelled
         @unknown default:
             Self.report("unknown purchase result")
             return .cancelled
         }
+    }
+
+    /// Records an attempt that ended without a purchase, with what tells the causes apart: how long Apple's sheet was
+    /// up, the iOS version, the store country and whether this is Apple's test store.
+    private func note(_ outcome: String, _ product: Product, since started: Date) async {
+        let country = await Storefront.current?.countryCode ?? "no store"
+        var place = "store unknown"
+        if case .verified(let app)? = try? await AppTransaction.shared { place = app.environment.rawValue }
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        let text = "\(outcome.prefix(140)) after \(Int(Date().timeIntervalSince(started)))s (\(product.id), "
+            + "iOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion), \(country), \(place), "
+            + "payments \(AppStore.canMakePayments ? "allowed" : "not allowed"))"
+        Self.report(text)
+        if Self.isSandbox { lastAttempt = text }
     }
 
     /// Passes what happened during a purchase to error reporting (no personal details), so a purchase that stops
@@ -119,11 +138,6 @@ final class Purchases {
         for await entitlement in StoreKit.Transaction.currentEntitlements {
             try? await send(entitlement, store: store)
         }
-    }
-
-    /// A purchase made on Apple's own subscription screen: confirmed with the server like any other.
-    func confirm(_ result: VerificationResult<StoreKit.Transaction>, store: Store) async throws {
-        try await send(result, store: store)
     }
 
     /// TestFlight and development builds buy in Apple's sandbox.

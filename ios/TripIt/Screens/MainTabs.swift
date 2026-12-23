@@ -101,7 +101,8 @@ struct MainTabs: View {
             await Purchases.shared.refresh(store: store)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, store.loaded { Task { await store.refresh() } }
+            // Not while Apple's payment sheet is up: it takes the focus and gives it back mid-purchase.
+            if phase == .active, store.loaded, !Purchases.shared.busy { Task { await store.refresh() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: Push.opened)) { note in
             guard let url = note.object as? String else { return }

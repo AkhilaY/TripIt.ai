@@ -112,6 +112,10 @@ Required: 6.9" (1320 × 2868) and 6.5" (1284 × 2778) iPhone. The app is iPhone 
 - [ ] Sign in with Apple key on the server (APPLE_SIGNIN_KEY, APPLE_SIGNIN_KEY_ID) so deleting an account also
       revokes Apple sign-in
 - [ ] Subscriptions created, and a sandbox purchase and restore tested on a phone
+- [ ] App availability set (Pricing and Availability): the App Store Connect check on Dec 23 found none
+- [ ] App Store Server Notifications address set for production and sandbox (App Information), so renewals,
+  cancellations and refunds reach the server: `https://<server>/v1/appstore/notifications`, version 2
+- [ ] The "Test build: …" line taken off the upgrade screen (App Review also runs in Apple's test store)
 - [ ] Unsplash production access requested (demo mode allows 50 searches an hour)
 - [ ] Demo account made, with the sample trip
 - [ ] Export, booking reading and the share extension tested on a phone with a fresh account

@@ -176,7 +176,12 @@ struct PaywallView: View {
                 if let last = purchases.lastAttempt {
                     Text("Test build: \(last)")
                         .font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
-                        .multilineTextAlignment(.center).textSelection(.enabled)
+                        .multilineTextAlignment(.center).lineLimit(5).textSelection(.enabled)
+                    HStack(spacing: 20) {
+                        Button("Test sign-in") { Task { await purchases.checkSignIn() } }.disabled(purchases.busy)
+                        ShareLink("Send details", item: purchases.testDetails)
+                    }
+                    .font(Theme.text(.footnote, weight: .medium)).foregroundStyle(Theme.label)
                 }
             }
         }

@@ -17,6 +17,8 @@ final class Purchases {
     /// TestFlight only: how the last attempt ended, shown on the upgrade screen. App Review also runs in the test
     /// store, so take this off the screen before submitting.
     var lastAttempt: String?
+    /// TestFlight only: the same with StoreKit's own log lines, to send on.
+    var testDetails = ""
 
     private var listener: Task<Void, Never>?
 
@@ -67,7 +69,7 @@ final class Purchases {
                 result = try await product.purchase(options: options)
             }
         } catch {
-            await note("failed: \(String(describing: error))", product, since: started)
+            await note("failed: \(StoreLog.describe(error))", product.id, since: started)
             throw error
         }
         switch result {
@@ -90,7 +92,7 @@ final class Purchases {
                 try await send(latest, store: store)
                 return .purchased
             }
-            await note("cancelled by the App Store", product, since: started)
+            await note("cancelled by the App Store", product.id, since: started)
             return .cancelled
         @unknown default:
             Self.report("unknown purchase result")
@@ -99,24 +101,51 @@ final class Purchases {
     }
 
     /// Records an attempt that ended without a purchase, with what tells the causes apart: how long Apple's sheet was
-    /// up, the iOS version, the store country and whether this is Apple's test store.
-    private func note(_ outcome: String, _ product: Product, since started: Date) async {
+    /// up, the iOS version, the store country, and whether the App Store confirms this copy of the app.
+    private func note(_ outcome: String, _ what: String, since started: Date) async {
+        let seconds = Int(Date().timeIntervalSince(started))
         let country = await Storefront.current?.countryCode ?? "no store"
-        var place = "store unknown"
-        if case .verified(let app)? = try? await AppTransaction.shared { place = app.environment.rawValue }
+        let place = await appCheck { try await AppTransaction.shared }
         let system = ProcessInfo.processInfo.operatingSystemVersion
-        let text = "\(outcome.prefix(140)) after \(Int(Date().timeIntervalSince(started)))s (\(product.id), "
-            + "iOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion), \(country), \(place), "
-            + "payments \(AppStore.canMakePayments ? "allowed" : "not allowed"))"
-        Self.report(text)
-        if Self.isSandbox { lastAttempt = text }
+        let version = "iOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"
+        let payments = AppStore.canMakePayments ? "allowed" : "not allowed"
+        let text = "\(outcome) after \(seconds)s (\(what), \(version), \(country), \(place), payments \(payments))"
+        let log = await StoreLog.lines(since: started)
+        let details = ([text] + log).joined(separator: "\n")
+        Self.report(text, details: details)
+        if Self.isSandbox {
+            lastAttempt = text
+            testDetails = details
+        }
+    }
+
+    /// Whether the App Store confirms this copy of the app: the store it came from, or what went wrong.
+    private func appCheck(_ read: () async throws -> VerificationResult<AppTransaction>) async -> String {
+        do {
+            switch try await read() {
+            case .verified(let app): return app.environment.rawValue
+            case .unverified(_, let error): return "app not verified: \(StoreLog.describe(error))"
+            }
+        } catch {
+            return "app check failed: \(StoreLog.describe(error))"
+        }
+    }
+
+    /// TestFlight only: asks the App Store to sign in and confirm the app, with no purchase involved.
+    func checkSignIn() async {
+        busy = true
+        defer { busy = false }
+        let started = Date()
+        let outcome = await appCheck { try await AppTransaction.refresh() }
+        await note("sign-in check: \(outcome)", "no purchase", since: started)
     }
 
     /// Passes what happened during a purchase to error reporting (no personal details), so a purchase that stops
     /// can be traced.
-    static func report(_ message: String) {
+    static func report(_ message: String, details: String = "") {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        Task { try? await API.shared.call("POST", "/v1/client-errors", ["source": "ios", "message": "Plus purchase: " + message, "version": version]) }
+        Task { try? await API.shared.call("POST", "/v1/client-errors", ["source": "ios", "message": String(("Plus purchase: " + message).prefix(1900)),
+                                                                                     "stack": String(details.prefix(9000)), "version": version]) }
     }
 
     /// Restore Purchases: asks the App Store for this Apple ID's subscriptions and passes the current one on.
@@ -124,7 +153,13 @@ final class Purchases {
     func restore(store: Store) async throws -> Bool {
         busy = true
         defer { busy = false }
-        try await AppStore.sync()
+        let started = Date()
+        do {
+            try await AppStore.sync()
+        } catch {
+            await note("restore failed: \(StoreLog.describe(error))", "restore", since: started)
+            throw error
+        }
         for await entitlement in StoreKit.Transaction.currentEntitlements {
             try await send(entitlement, store: store)
         }

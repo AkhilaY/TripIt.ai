@@ -2,13 +2,17 @@ name: Recent Plus purchases
 
 # Prints what the app and server logged about recent Plus purchases (outcomes and App Store errors only, with
 # ids and links removed), and whether App Store Connect has everything a purchase needs, to see where one stops.
-# Read-only, unless it's run by hand with "set_notifications" ticked. Runs from the Actions tab, or when this file
+# Read-only, unless it's run by hand with one of the "set" boxes ticked. Runs from the Actions tab, or when this file
 # changes.
 on:
   workflow_dispatch:
     inputs:
       set_notifications:
         description: Tell Apple where to send renewals and refunds, if that isn't set yet
+        type: boolean
+        default: false
+      set_availability:
+        description: Offer the app in every country except China mainland, if no countries are set yet
         type: boolean
         default: false
   push:
@@ -50,5 +54,8 @@ jobs:
       - name: Set the notification address
         if: github.event_name == 'workflow_dispatch' && inputs.set_notifications
         run: python ios/scripts/asc_notifications.py
+      - name: Set the app's availability
+        if: github.event_name == 'workflow_dispatch' && inputs.set_availability
+        run: python ios/scripts/asc_availability.py
       - name: Check the subscriptions
         run: python ios/scripts/asc_subscriptions.py

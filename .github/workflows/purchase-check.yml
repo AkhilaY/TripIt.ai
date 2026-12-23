@@ -2,9 +2,15 @@ name: Recent Plus purchases
 
 # Prints what the app and server logged about recent Plus purchases (outcomes and App Store errors only, with
 # ids and links removed), and whether App Store Connect has everything a purchase needs, to see where one stops.
-# Read-only. Runs from the Actions tab, or when this file changes.
+# Read-only, unless it's run by hand with "set_notifications" ticked. Runs from the Actions tab, or when this file
+# changes.
 on:
   workflow_dispatch:
+    inputs:
+      set_notifications:
+        description: Tell Apple where to send renewals and refunds, if that isn't set yet
+        type: boolean
+        default: false
   push:
     paths:
       - ".github/workflows/purchase-check.yml"
@@ -37,9 +43,12 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       TRIPIT_BUNDLE_ID: ${{ secrets.TRIPIT_BUNDLE_ID }}
+      TRIPIT_HOST: ${{ vars.TRIPIT_HOST || 'my-tripit.fly.dev' }}
     steps:
       - uses: actions/checkout@v4
+      - run: pip install --quiet cryptography==50.0.1
+      - name: Set the notification address
+        if: github.event_name == 'workflow_dispatch' && inputs.set_notifications
+        run: python ios/scripts/asc_notifications.py
       - name: Check the subscriptions
-        run: |
-          pip install --quiet cryptography==50.0.1
-          python ios/scripts/asc_subscriptions.py
+        run: python ios/scripts/asc_subscriptions.py

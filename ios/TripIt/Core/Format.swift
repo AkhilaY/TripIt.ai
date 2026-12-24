@@ -45,8 +45,28 @@ enum Fmt {
     }
 
     static func distance(_ meters: Double) -> String {
-        Measurement(value: meters, unit: UnitLength.meters)
-            .formatted(.measurement(width: .abbreviated, usage: .road, numberFormatStyle: .number.precision(.fractionLength(0...1))))
+        let short = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...1))
+        if Locale.current.measurementSystem == .metric {
+            return meters < 1000 ? "\(Int((meters / 10).rounded()) * 10) m" : "\((meters / 1000).formatted(short)) km"
+        }
+        return "\(max(0.1, meters / 1609.344).formatted(short)) mi"
+    }
+
+    /// Written weather ("lows around 7-8°C") in the phone's own units: the server always writes Celsius.
+    static func temperatures(in text: String) -> String {
+        guard Locale.current.measurementSystem == .us else { return text }
+        let written = #/([-−]?\d+(?:\.\d+)?)(?:(°?C?\s?(?:[-–—]|to|and)\s?)([-−]?\d+(?:\.\d+)?))?\s?°C/#
+        func fahrenheit(_ celsius: Substring) -> String {
+            let value = Double(celsius.replacing("−", with: "-")) ?? 0
+            return "\(Int((value * 9 / 5 + 32).rounded()))"
+        }
+        return text.replacing(written) { match -> String in
+            var out = fahrenheit(match.output.1)
+            if let between = match.output.2, let high = match.output.3 {
+                out += between.replacing("°", with: "").replacing("C", with: "") + fahrenheit(high)
+            }
+            return out + "°F"
+        }
     }
 
     static func duration(_ seconds: Int) -> String {

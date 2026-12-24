@@ -166,7 +166,7 @@ struct PackingView: View {
                 .frame(height: 3)
                 .animation(.snappy, value: packed)
                 if let notes = list.notes, !notes.isEmpty {
-                    Text(notes).font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary)
+                    Text(Fmt.temperatures(in: notes)).font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                 }
             }
@@ -340,7 +340,7 @@ struct PackingView: View {
     /// Why it's on the list, and the day it's for in words: "Evening at Rosengarten in Bern · For day 2, Thu 18 Dec".
     private func detail(_ item: PackingItem) -> String? {
         let places = city == nil && !item.cities.isEmpty ? item.cities.joined(separator: ", ") : nil
-        let parts = [places, item.reason, item.days.isEmpty ? nil : dayText(item.days)].compactMap { $0 }.filter { !$0.isEmpty }
+        let parts = [places, item.reason.map(Fmt.temperatures(in:)), item.days.isEmpty ? nil : dayText(item.days)].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

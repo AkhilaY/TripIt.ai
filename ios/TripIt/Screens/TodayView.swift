@@ -159,7 +159,7 @@ struct TodayView: View {
                 ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.text).font(Theme.text(.subheadline))
-                        if let reason = item.reason { Text(reason).font(Theme.text(.footnote)).foregroundStyle(Theme.secondary) }
+                        if let reason = item.reason { Text(Fmt.temperatures(in: reason)).font(Theme.text(.footnote)).foregroundStyle(Theme.secondary) }
                     }
                     .padding(.vertical, 4)
                 }
@@ -204,11 +204,11 @@ struct TodayView: View {
         Card(padding: 14) {
             if let brief = briefings[key] {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(brief.headline).font(Theme.serif(20)).foregroundStyle(Theme.label)
+                    Text(Fmt.temperatures(in: brief.headline)).font(Theme.serif(20)).foregroundStyle(Theme.label)
                     ForEach(brief.points, id: \.self) { point in
                         HStack(alignment: .top, spacing: 8) {
                             Circle().fill(Theme.gold).frame(width: 5, height: 5).padding(.top, 7)
-                            Text(point).font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                            Text(Fmt.temperatures(in: point)).font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }

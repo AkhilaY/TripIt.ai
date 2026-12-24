@@ -133,7 +133,9 @@ struct CalendarView: View {
         Text(weekLine(result.items)).font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary)
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(Self.filters) { f in
+                // Events have their own filter only when finding them is switched on, or some are already saved.
+                let events = Features.isOn("events") || !result.undated.isEmpty || result.items.contains { $0.kind == "event" }
+                ForEach(Self.filters.filter { $0.id != "event" || events }) { f in
                     let count = f.id == "all" ? result.items.filter { $0.kind != "trip" }.count
                         : result.items.filter { $0.kind == f.id }.count + (f.id == "event" ? result.undated.count : 0)
                     FilterChip(label: f.label, count: count, isOn: filter == f.id) { filter = f.id }
@@ -366,7 +368,7 @@ private struct MonthGrid: View {
                 }
             }
             HStack(spacing: 14) {
-                legend("event", "Events")
+                if Features.isOn("events") || days.values.contains(where: { $0.contains { $0.kind == "event" } }) { legend("event", "Events") }
                 legend("booking", "Bookings")
                 legend("stop", "Plans")
                 legend("trip", "Trips")

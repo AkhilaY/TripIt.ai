@@ -122,6 +122,7 @@ struct HomeView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 16)  // room for the passes' shadow
             }
+            .scrollClipDisabled()  // the shadow fades out instead of ending in a line
             .scrollTargetBehavior(.viewAligned)
             .padding(.horizontal, -20)
             .sensoryFeedback(.selection, trigger: trips.count)

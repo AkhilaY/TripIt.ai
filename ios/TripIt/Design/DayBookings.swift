@@ -62,7 +62,10 @@ struct DayBookings {
         var out: [Int: [Item]] = [:]
         for item in timed {
             var index = stops.count
-            if let m = item.minutes {
+            if let m = item.minutes, item.mode == .lands || (isFirstDay && item.mode == .departs) {
+                // Getting there comes before everything not timed earlier, stops without a time included.
+                index = stops.lastIndex(where: { (Self.minutes(for: $0) ?? Int.max) <= m }).map { $0 + 1 } ?? 0
+            } else if let m = item.minutes {
                 if let i = stops.firstIndex(where: { (Self.minutes(for: $0) ?? -1) > m }) { index = i }
             } else {
                 index = 0

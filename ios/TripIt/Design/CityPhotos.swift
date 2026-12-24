@@ -15,6 +15,7 @@ struct ScenePhoto: Codable, Hashable {
     /// Two sizes only (full screen, and cards), so each photo is downloaded at most twice and then kept on the phone.
     var large: URL? { url(width: 1080, height: 1920) }
     var card: URL? { url(width: 600, height: 720) }
+    var stale: Bool? = nil  // the server is still looking for a better one, so this one isn't kept
     var credit: String { "Photo: \(name) / Unsplash" }
 }
 
@@ -24,7 +25,7 @@ struct ScenePhoto: Codable, Hashable {
 final class CityPhotoBook {
     static let shared = CityPhotoBook()
 
-    private(set) var found: [String: ScenePhoto] = DiskCache.load("city-photos") ?? [:]
+    private(set) var found: [String: ScenePhoto] = DiskCache.load("city-photos-2") ?? [:]
     @ObservationIgnored private var asked: Set<String> = []
 
     nonisolated static func key(_ city: String) -> String { PlaceFilter.normalize(city) }
@@ -45,7 +46,7 @@ final class CityPhotoBook {
         guard let result = try? await API.shared.get("/v1/city-photo?city=\(enc(city))&country=\(enc(country))", as: ScenePhoto?.self)
         else { return }
         found[key] = result
-        DiskCache.save("city-photos", found)
+        DiskCache.save("city-photos-2", found.filter { $0.value.stale != true })
     }
 }
 

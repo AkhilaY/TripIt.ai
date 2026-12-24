@@ -3749,7 +3749,7 @@ def test_city_photos_hand_picked_then_searched_once(client, monkeypatch):
 
     calls = []
 
-    async def search(self, query):
+    async def search(self, query, city=""):
         calls.append(query)
         return {"photo": "photo-1", "name": "A", "username": "a"} if "Interlaken" in query else None
     monkeypatch.setattr(CityPhotos, "_search", search)
@@ -3760,11 +3760,35 @@ def test_city_photos_hand_picked_then_searched_once(client, monkeypatch):
     assert calls == ["Interlaken Switzerland", "Nowhere"]  # each searched once, kept, misses too
 
 
+
+def test_a_city_photo_is_of_that_city_not_its_country():
+    coast = {"alt_description": "houses on a cliff by the sea", "slug": "manarola-italy", "tags": [{"title": "italy"}], "likes": 9000}
+    duomo = {"alt_description": "a cathedral", "slug": "duomo-di-milano", "tags": [{"title": "Milan"}], "likes": 40}
+    tram = {"description": "Tram in Milan", "likes": 300}
+    assert cityphotos._best([coast, duomo, tram], "Milan") is tram  # the best liked of those naming the city
+    assert cityphotos._best([duomo, coast], "Zürich") is duomo      # none do: the most relevant
+    assert cityphotos._best([duomo, coast]) is coast                # a place, not a city: as before
+
+
+async def test_city_photos_kept_before_are_searched_again_and_shown_until_then(tmp_path, monkeypatch):
+    db = Database(str(tmp_path / "t.db"))
+    db.save_city_photo("milan|italy", {"photo": "old", "name": "A", "username": "a"})
+    photos, answer = CityPhotos(db, "k"), cityphotos._BUSY
+
+    async def search(self, query, city=""):
+        return answer
+    monkeypatch.setattr(CityPhotos, "_search", search)
+    kept = await photos.get("Milan", "Italy")
+    assert kept["photo"] == "old" and kept["stale"]  # over Unsplash's hourly limit
+    answer = {"photo": "new", "name": "B", "username": "b"}
+    assert (await photos.get("Milan", "Italy"))["photo"] == "new"
+
+
 async def test_place_photos_are_searched_once(tmp_path, monkeypatch):
     photos = CityPhotos(Database(str(tmp_path / "t.db")), "k")
     calls = []
 
-    async def search(self, query):
+    async def search(self, query, city=""):
         calls.append(query)
         return {"photo": "photo-2", "name": "B", "username": "b"}
     monkeypatch.setattr(CityPhotos, "_search", search)

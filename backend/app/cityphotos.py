@@ -54,13 +54,18 @@ class CityPhotos:
         """{"photo", "name", "username"} for this city, or None when there's no good one (yet)."""
         if hit := curated(city):
             return hit
-        return await self._lookup(f"{norm(city)}|{norm(country)}", " ".join(x for x in (city, country) if x))
+        # "v2": photos kept before results had to be of the city itself are searched for again, and shown until then.
+        old = f"{norm(city)}|{norm(country)}"
+        found = await self._lookup(f"v2:{old}", " ".join(x for x in (city, country) if x), city)
+        if not found and not self.db.city_photo(f"v2:{old}") and (row := self.db.city_photo(old)) and row["photo"]:
+            return {"photo": row["photo"], "name": row["name"], "username": row["username"], "stale": True}
+        return found
 
     async def place(self, name: str, city: str = "") -> Optional[dict]:
         """A photo of a particular place (an edit's best-known one), searched once and kept like a city's."""
         return await self._lookup(f"place:{norm(name)}|{norm(city)}", " ".join(x for x in (name, city) if x))
 
-    async def _lookup(self, key: str, query: str) -> Optional[dict]:
+    async def _lookup(self, key: str, query: str, city: str = "") -> Optional[dict]:
         row = self.db.city_photo(key)
         if row:
             if row["photo"]:
@@ -69,28 +74,28 @@ class CityPhotos:
                 return None
         if not self.key or not norm(query):
             return None
-        found = await self._search(query)
+        found = await self._search(query, city)
         if found is _BUSY:
             return None  # over Unsplash's hourly limit: nothing is saved, so it's tried again next time
         self.db.save_city_photo(key, found)
         return found
 
-    async def _search(self, query: str):
+    async def _search(self, query: str, city: str = ""):
         headers = {"Authorization": f"Client-ID {self.key}", "Accept-Version": "v1"}
         try:
             async with httpx.AsyncClient(timeout=12, headers=headers) as client:
                 r = await client.get("https://api.unsplash.com/search/photos",
-                                     params={"query": query, "per_page": 8, "orientation": "portrait", "content_filter": "high"})
+                                     params={"query": query, "per_page": 15, "orientation": "portrait", "content_filter": "high"})
                 if r.status_code in (403, 429):
                     log.warning("Unsplash search refused (%s): over the hourly limit?", r.status_code)
                     return _BUSY
                 r.raise_for_status()
                 # Unsplash+ photos aren't free to use. Of the most relevant few, the best liked.
-                results = [x for x in r.json().get("results", [])[:6]
+                results = [x for x in r.json().get("results", [])
                            if x["urls"]["raw"].startswith("https://images.unsplash.com/") and x["width"] >= 1500]
                 if not results:
                     return None
-                best = max(results, key=lambda x: x.get("likes", 0))
+                best = _best(results, city)
                 try:  # Unsplash asks to be told which photo an app chose (it credits the photographer)
                     await client.get(best["links"]["download_location"])
                 except httpx.HTTPError:
@@ -100,6 +105,21 @@ class CityPhotos:
             return _BUSY
         return {"photo": best["urls"]["raw"].split("?")[0].rsplit("/", 1)[-1], "name": best["user"]["name"],
                 "username": best["user"]["username"]}
+
+
+def _best(results: list[dict], city: str = "") -> dict:
+    """The best liked of the most relevant few. For a city, only of those whose own words name it: a search for
+    "Milan Italy" also finds much-liked photos of the rest of Italy. When none do, the most relevant."""
+    if not city:
+        return max(results[:6], key=lambda x: x.get("likes", 0))
+
+    def names_it(x: dict) -> bool:
+        words = [x.get("description"), x.get("alt_description"), (x.get("slug") or "").replace("-", " "),
+                 *(t.get("title") for t in x.get("tags") or [])]
+        return any(re.search(rf"\b{re.escape(norm(city))}\b", norm(w or "")) for w in words)
+
+    named = [x for x in results if names_it(x)]
+    return max(named[:6], key=lambda x: x.get("likes", 0)) if named else results[0]
 
 
 _BUSY = object()

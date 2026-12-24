@@ -115,6 +115,8 @@ struct ExportSheet: View {
         error = nil
         defer { busy = nil }
         do { try await work() } catch is CancellationError {
+        } catch let e as CocoaError where e.code == .fileWriteOutOfSpace {
+            self.error = "Your iPhone is out of storage. Free up some space, then try again."
         } catch { self.error = (error as? APIError)?.message ?? error.localizedDescription }
     }
 

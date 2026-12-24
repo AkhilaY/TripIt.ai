@@ -379,6 +379,16 @@ enum SceneCache {
         return url
     }()
 
+    /// Deletes the pictures earlier builds saved, which nothing reads any more.
+    nonisolated static func clearOldBuilds() {
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
+              let all = try? FileManager.default.contentsOfDirectory(at: caches, includingPropertiesForKeys: nil) else { return }
+        for old in all where old.lastPathComponent.hasPrefix("scenes-") && old.lastPathComponent != "scenes-\(build)" {
+            try? FileManager.default.removeItem(at: old)
+        }
+    }
+
     private static func file(_ key: NSString) -> URL { folder.appendingPathComponent("\(key).jpg") }
 
     /// What earlier launches saved, read once, so a scene that was never saved costs no disk read.

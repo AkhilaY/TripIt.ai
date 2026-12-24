@@ -9,6 +9,7 @@ struct TripItApp: App {
     init() {
         Monitoring.start()
         Theme.applyAppearance()
+        Task.detached(priority: .background) { SceneCache.clearOldBuilds() }
     }
 
     var body: some Scene {

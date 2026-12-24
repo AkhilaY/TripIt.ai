@@ -16,19 +16,23 @@ enum StoreLog {
                 let fromStore = line.subsystem.localizedCaseInsensitiveContains("storekit") || line.sender == "StoreKit"
                 let names = ["AMSError", "ASDError", "SKError", "SKInternalError", "StoreKitError"]
                 guard fromStore || names.contains(where: { text.contains($0) }) else { continue }
-                found.append(String(clean(text).prefix(500)))
+                // The connection chatter says nothing, and StoreKit repeats an error when it holds off retrying.
+                if text.hasPrefix("AAFService") || text.hasPrefix("AppTransaction throttled") { continue }
+                // Errors in full: the reason is the last of several nested inside.
+                found.append(String(clean(text).prefix(text.contains("Error Domain=") ? 5000 : 300)))
             }
             return Array(found.suffix(25))
         }.value
     }
 
-    /// "StoreKit.StoreKitError 2 > AMSErrorDomain 100": the error and what caused it.
+    /// "StoreKit.StoreKitError 2 > AMSErrorDomain 100": the error and everything that caused it.
     static func describe(_ error: Error) -> String {
         var parts = [String(String(describing: error).prefix(120))]
-        var next: NSError? = error as NSError
-        while let e = next, parts.count < 6 {
+        var waiting: [NSError] = [error as NSError]
+        while !waiting.isEmpty, parts.count < 9 {
+            let e = waiting.removeFirst()
             parts.append("\(e.domain) \(e.code)")
-            next = e.userInfo[NSUnderlyingErrorKey] as? NSError
+            waiting += e.underlyingErrors.map { $0 as NSError }  // one or several
         }
         return clean(parts.joined(separator: " > "))
     }

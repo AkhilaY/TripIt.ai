@@ -1,0 +1,61 @@
+name: Recent Plus purchases
+
+# Prints what the app and server logged about recent Plus purchases (outcomes and App Store errors only, with
+# ids and links removed), and whether App Store Connect has everything a purchase needs, to see where one stops.
+# Read-only, unless it's run by hand with one of the "set" boxes ticked. Runs from the Actions tab, or when this file
+# changes.
+on:
+  workflow_dispatch:
+    inputs:
+      set_notifications:
+        description: Tell Apple where to send renewals and refunds, if that isn't set yet
+        type: boolean
+        default: false
+      set_availability:
+        description: Offer the app in every country except China mainland, if no countries are set yet
+        type: boolean
+        default: false
+  push:
+    paths:
+      - ".github/workflows/purchase-check.yml"
+
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      APP: ${{ vars.FLY_APP_NAME }}
+    steps:
+      - name: Install flyctl
+        run: |
+          curl -fsSL https://fly.io/install.sh | sh
+          echo "$HOME/.fly/bin" >> "$GITHUB_PATH"
+      - name: Purchase lines in the server log
+        run: |
+          flyctl logs --app "$APP" --no-tail 2>&1 \
+            | grep -E "Plus purchase|App Store|plan/appstore" \
+            | sed -E 's#https?://[^ ]+#<link>#g; s#[0-9a-f]{12,}#<id>#g; s#[0-9a-f-]{36}#<id>#g; s#[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+#<email>#g' \
+            | tail -40 || true
+
+  setup:
+    name: Subscription setup in App Store Connect
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      TRIPIT_BUNDLE_ID: ${{ secrets.TRIPIT_BUNDLE_ID }}
+      TRIPIT_HOST: ${{ vars.TRIPIT_HOST || 'my-tripit.fly.dev' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet cryptography==50.0.1
+      - name: Set the notification address
+        if: github.event_name == 'workflow_dispatch' && inputs.set_notifications
+        run: python ios/scripts/asc_notifications.py
+      - name: Set the app's availability
+        if: github.event_name == 'workflow_dispatch' && inputs.set_availability
+        run: python ios/scripts/asc_availability.py
+      - name: Check the subscriptions
+        run: python ios/scripts/asc_subscriptions.py

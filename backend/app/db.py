@@ -319,7 +319,8 @@ MIGRATIONS = {
               ("invite_token", "TEXT")],
     "folders": [("user_id", "TEXT")],
     "users": [("apple_sub", "TEXT"), ("apple_token", "TEXT"), ("plan", "TEXT NOT NULL DEFAULT 'free'"),
-              ("plus_expires_at", "TEXT"), ("appstore_account_token", "TEXT"), ("appstore_original_tx", "TEXT")],
+              ("plus_expires_at", "TEXT"), ("appstore_account_token", "TEXT"), ("appstore_original_tx", "TEXT"),
+              ("appstore_purchased_ms", "INTEGER")],  # when the paid period we last heard about began
     "reels": [("user_id", "TEXT")],
     "jobs": [("user_id", "TEXT"), ("ai_cost", "REAL NOT NULL DEFAULT 0"), ("google_cost", "REAL NOT NULL DEFAULT 0")],
     "push_subscriptions": [("user_id", "TEXT")],
@@ -1178,13 +1179,21 @@ class Database:
         self._exec("UPDATE users SET plan = ?, plus_expires_at = ? WHERE id = ?", (plan, expires_at, user_id))
 
     def set_appstore_subscription(self, user_id: str, account_token: str, original_tx: Optional[str],
-                                  expires_at: Optional[str]) -> None:
-        """Plus from the App Store until expires_at, or back to free when it's None (expired or refunded)."""
+                                  expires_at: Optional[str], purchased_ms: int = 0, refunded: bool = False) -> None:
+        """What a transaction means for an account: Plus until expires_at, or back to free if it was refunded.
+
+        Transactions arrive late and out of order (Apple retries for days, and the app passes on each renewal it
+        missed), so one for an earlier period than the last we heard about changes nothing, nor does one that has
+        simply run out: Plus ends by itself at plus_expires_at. Plus given by an admin (no end date) stays."""
         self._exec(
-            "UPDATE users SET plan = ?, plus_expires_at = ?, appstore_account_token = ?, "
-            "appstore_original_tx = COALESCE(?, appstore_original_tx) WHERE id = ?",
-            ("plus" if expires_at else "free", expires_at, account_token, original_tx, user_id),
-        )
+            "UPDATE users SET appstore_account_token = ?, appstore_original_tx = COALESCE(?, appstore_original_tx) WHERE id = ?",
+            (account_token, original_tx, user_id))
+        if not expires_at and not refunded:
+            return
+        self._exec(
+            "UPDATE users SET plan = ?, plus_expires_at = ?, appstore_purchased_ms = ? WHERE id = ? "
+            "AND COALESCE(appstore_purchased_ms, 0) <= ? AND NOT (plan = 'plus' AND plus_expires_at IS NULL)",
+            ("plus" if expires_at else "free", expires_at, purchased_ms, user_id, purchased_ms))
 
     def user_for_appstore(self, account_token: Optional[str], original_tx: Optional[str]) -> Optional[str]:
         """The account a subscription belongs to, by the token it was bought with or its first transaction."""

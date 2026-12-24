@@ -628,6 +628,11 @@ def _bundle_ids() -> list[str]:
     return [c.strip() for c in (settings.apple_client_ids or settings.apns_topic).split(",") if c.strip()]
 
 
+def _paid_period(tx: dict) -> tuple[int, bool]:
+    """When a transaction's paid period began, and whether it was refunded."""
+    return int(tx.get("purchaseDate") or 0), bool(tx.get("revocationDate"))
+
+
 @app.post("/v1/me/plan/appstore", response_model=PlanOut, dependencies=[Auth])
 async def appstore_purchase(body: AppStorePurchase, request: Request) -> PlanOut:
     """A Plus purchase or restore from the app: the signed transaction StoreKit gave it. Apple's signature is
@@ -640,11 +645,13 @@ async def appstore_purchase(body: AppStorePurchase, request: Request) -> PlanOut
         log.warning("App Store purchase from %s not confirmed: %s", user.id, e)
         raise HTTPException(status_code=422, detail=f"Couldn't confirm this purchase with the App Store ({e}).")
     token = account_token(user.id)
-    if tx.get("appAccountToken") and tx["appAccountToken"].lower() != token:
+    db = _db(request)
+    # Bought by another account that still exists (one that was deleted no longer holds its subscription).
+    bought_with, original = (tx.get("appAccountToken") or "").lower(), str(tx.get("originalTransactionId") or "") or None
+    if bought_with != token and db.user_for_appstore(bought_with or None, original) not in (None, user.id):
         raise HTTPException(status_code=409, detail="This subscription belongs to another Travel Edit account. "
                                                     "Sign in to that account to use it.")
-    db = _db(request)
-    db.set_appstore_subscription(user.id, token, str(tx.get("originalTransactionId") or "") or None, until)
+    db.set_appstore_subscription(user.id, token, original, until, *_paid_period(tx))
     log.info("App Store %s for %s: Plus until %s", tx.get("productId"), user.id, until)
     return _plan(request, user)
 
@@ -673,7 +680,7 @@ async def appstore_notification(body: AppStoreNotification, request: Request) ->
     if user_id is None:
         log.warning("App Store %s for an unknown account", note.get("notificationType"))
         return {"ok": True}
-    db.set_appstore_subscription(user_id, account_token(user_id), original, until)
+    db.set_appstore_subscription(user_id, account_token(user_id), original, until, *_paid_period(tx))
     log.info("App Store %s/%s for %s: Plus until %s", note.get("notificationType"), note.get("subtype"), user_id, until)
     return {"ok": True}
 

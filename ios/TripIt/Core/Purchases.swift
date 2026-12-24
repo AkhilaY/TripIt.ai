@@ -14,10 +14,9 @@ final class Purchases {
     var products: [Product] = []
     var busy = false
     var loadFailed = false
-    /// TestFlight only: how the last attempt ended, shown on the upgrade screen. App Review also runs in the test
-    /// store, so take this off the screen before submitting.
+    /// Test builds only: how the last attempt ended, shown on the upgrade screen.
     var lastAttempt: String?
-    /// TestFlight only: the same with StoreKit's own log lines, to send on.
+    /// Test builds only: the same with StoreKit's own log lines, to send on.
     var testDetails = ""
 
     private var listener: Task<Void, Never>?
@@ -113,7 +112,7 @@ final class Purchases {
         let log = await StoreLog.lines(since: started)
         let details = ([text] + log).joined(separator: "\n")
         Self.report(text, details: details)
-        if Self.isSandbox {
+        if Self.testTools {
             lastAttempt = text
             testDetails = details
         }
@@ -131,7 +130,7 @@ final class Purchases {
         }
     }
 
-    /// TestFlight only: asks the App Store to sign in and confirm the app, with no purchase involved.
+    /// Test builds only: asks the App Store to sign in and confirm the app, with no purchase involved.
     func checkSignIn() async {
         busy = true
         defer { busy = false }
@@ -175,8 +174,9 @@ final class Purchases {
         }
     }
 
-    /// TestFlight and development builds buy in Apple's sandbox.
-    static var isSandbox: Bool { Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt" }
+    /// Whether this build shows the purchase test tools. Builds from main don't (see testflight.yml): App Review also
+    /// runs in Apple's test store, so the store can't tell the two apart.
+    static let testTools = Bundle.main.object(forInfoDictionaryKey: "TestTools") as? String == "YES"
 
     private func deliver(_ result: VerificationResult<StoreKit.Transaction>, store: Store) async {
         try? await send(result, store: store)

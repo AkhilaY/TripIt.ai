@@ -66,7 +66,7 @@ Tracking: **No**. The app doesn't track you across apps or websites, and has no 
 | User content › Photos or videos | Yes, screenshots you add | Yes | App functionality |
 | User content › Other user content | Yes: saved places, trips, notes, links | Yes | App functionality |
 | Purchases › Purchase history | Yes | Yes | App functionality |
-| Diagnostics › Crash data | Yes (Sentry) | No | App functionality |
+| Diagnostics › Crash data | Yes (Sentry), with the account ID | Yes | App functionality |
 
 Third parties that receive data, for app functionality only: Anthropic (AI reading, after the in-app consent),
 Google Maps Platform (place lookups), Unsplash (city photos, no personal data), Sentry (crash reports).
@@ -74,8 +74,8 @@ These match the app's privacy manifest.
 
 ## 4. App Review information
 
-- **Sign-in required:** Yes. Demo account: [email] / [password]. Create it with email sign-up and give it Plus
-  with the admin "People" page, or say that Plus can be tested with a sandbox purchase.
+- **Sign-in required:** Yes. Demo account: [email] / [password]. Create it with email sign-up and
+  leave it on the free plan with saves to spare: the reviewer has to be able to find and buy Plus.
 - **Notes for the reviewer:**
 
 > The Travel Edit saves places from social posts. To try it:
@@ -115,7 +115,7 @@ Required: 6.9" (1320 × 2868) and 6.5" (1284 × 2778) iPhone. The app is iPhone 
 - [x] App availability set (Dec 23): every country except China mainland, and any Apple adds later
 - [x] App Store Server Notifications address set for production and sandbox (App Information), so renewals,
   cancellations and refunds reach the server: `https://<server>/v1/appstore/notifications`, version 2
-- [ ] The "Test build: …" line, "Test sign-in" and "Send details" taken off the upgrade screen (App Review also runs in Apple's test store)
+- [x] The "Test build: …" line, "Test sign-in" and "Send details" are left out of builds made from `main`, so submit one of those
 - [ ] Unsplash production access requested (demo mode allows 50 searches an hour)
 - [ ] Demo account made, with the sample trip
 - [ ] Export, booking reading and the share extension tested on a phone with a fresh account

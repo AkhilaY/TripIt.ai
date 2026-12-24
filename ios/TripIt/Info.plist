@@ -80,6 +80,8 @@
 	<false/>
 	<key>SentryDSN</key>
 	<string>$(SENTRY_DSN_IOS)</string>
+	<key>TestTools</key>
+	<string>$(TRIPIT_TEST_TOOLS)</string>
 	<key>AppGroupID</key>
 	<string>$(APP_GROUP_ID)</string>
 	<key>TripItAPIBaseURL</key>

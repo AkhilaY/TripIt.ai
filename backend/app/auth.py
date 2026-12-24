@@ -141,7 +141,7 @@ class Accounts:
 
     def apple_user(self, sub: str, email: Optional[str], email_verified: bool, name: str = "") -> tuple[User, bool]:
         """The account for an Apple ID: the one already linked, else the account with Apple's verified email (now
-        linked), else a new one. Returns (user, created)."""
+        linked, and its password turned off), else a new one. Returns (user, created)."""
         user = self.by_apple(sub)
         if user:
             if name and not user.name:
@@ -152,6 +152,12 @@ class Accounts:
         existing = self.by_email(email) if email and email_verified else None
         if existing:
             self.db._exec("UPDATE users SET apple_sub = ? WHERE id = ?", (sub, existing.id))
+            if not existing.is_admin:
+                # Email sign-up doesn't prove the address is yours, but Apple just did. Whoever made this account may
+                # be someone else who knows its password, so that, its sessions and its keys stop working.
+                self.db._exec("UPDATE users SET password_hash = '' WHERE id = ?", (existing.id,))
+                for table in ("sessions", "api_tokens"):
+                    self.db._exec(f"DELETE FROM {table} WHERE user_id = ?", (existing.id,))
             if name and not existing.name:
                 self.db._exec("UPDATE users SET name = ? WHERE id = ?", (" ".join(name.split())[:80], existing.id))
             return self.get_user(existing.id), False
@@ -254,6 +260,7 @@ class Accounts:
         for table in ("folders", "reels", "jobs", "push_subscriptions", "feedback"):
             self.db._exec(f"DELETE FROM {table} WHERE user_id = ?", (user.id,))
         self.db._exec("DELETE FROM settings WHERE key LIKE ?", (f"%@{user.id}",))
+        self.db._exec("DELETE FROM password_resets WHERE email = ?", (user.email,))
         self.db._exec("DELETE FROM users WHERE id = ?", (user.id,))
 
     # ---------- Sessions ----------

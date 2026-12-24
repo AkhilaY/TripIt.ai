@@ -3546,6 +3546,92 @@ def test_appstore_purchase_gives_plus_until_it_expires(client, monkeypatch):
     assert client.get("/v1/me/plan", headers=b).json()["plan"] == "free"
 
 
+
+@pytest.fixture
+def appstore(client, monkeypatch):
+    """An account with helpers that send it a transaction from the app, or a notification from Apple."""
+    import functools
+    from app import appstore as store, main as main_module
+    key, chain = _fake_apple_chain()
+    monkeypatch.setattr(main_module, "verify_jws",
+                        functools.partial(store.verify_jws, root_sha256=_jws({}, key, chain)[1]))
+    owner = signup(client, "a@x.com", "secret")
+
+    def account(email):
+        return signup(client, email, client.post("/v1/admin/invites", json={}, headers=owner).json()["code"])
+
+    def tx(headers, start, days=30, **extra):
+        """A paid period beginning `start` days from now."""
+        begins = datetime.now(timezone.utc) + timedelta(days=start)
+        out = {"productId": "plus.monthly", "originalTransactionId": "1000", "purchaseDate": int(begins.timestamp() * 1000),
+               "expiresDate": int((begins + timedelta(days=days)).timestamp() * 1000), **extra}
+        if headers:
+            out["appAccountToken"] = client.get("/v1/me/plan", headers=headers).json()["account_token"]
+        return out
+
+    def send(headers, payload):
+        return client.post("/v1/me/plan/appstore", json={"signed_transaction": _jws(payload, key, chain)[0]}, headers=headers)
+
+    def notify(kind, payload):
+        inner = _jws(payload, key, chain)[0]
+        note = _jws({"notificationType": kind, "data": {"signedTransactionInfo": inner}}, key, chain)[0]
+        assert client.post("/v1/appstore/notifications", json={"signedPayload": note}).status_code == 200
+
+    def plan(headers):
+        return client.get("/v1/me/plan", headers=headers).json()
+
+    from types import SimpleNamespace
+    return SimpleNamespace(account=account, owner=owner, tx=tx, send=send, notify=notify, plan=plan)
+
+
+def test_a_late_message_about_an_earlier_period_keeps_plus(client, appstore):
+    b = appstore.account("b@x.com")
+    assert appstore.send(b, appstore.tx(b, -1)).json()["plan"] == "plus"
+    until = appstore.plan(b)["plus_until"]
+    appstore.send(b, appstore.tx(b, -31))  # last month's renewal, passed on late by the app
+    appstore.notify("DID_RENEW", appstore.tx(b, -31))
+    appstore.notify("REFUND", appstore.tx(b, -31, revocationDate=1))  # last month refunded; this month is still paid
+    assert appstore.plan(b)["plan"] == "plus" and appstore.plan(b)["plus_until"] == until
+    appstore.notify("REFUND", appstore.tx(b, -0.9, revocationDate=1))  # this one is the current period
+    assert appstore.plan(b)["plan"] == "free"
+
+
+def test_plus_given_by_an_admin_survives_an_old_subscription(client, appstore):
+    b = appstore.account("b@x.com")
+    user_id = client.get("/v1/me", headers=b).json()["id"]
+    client.put(f"/v1/admin/users/{user_id}/plan", json={"plan": "plus"}, headers=appstore.owner)
+    appstore.send(b, appstore.tx(b, -31))
+    appstore.notify("REFUND", appstore.tx(b, -31, revocationDate=1))
+    assert appstore.plan(b)["plan"] == "plus"
+
+
+def test_a_subscription_follows_its_buyer_but_isnt_shared(client, appstore):
+    b, c = appstore.account("b@x.com"), appstore.account("c@x.com")
+    untokened = appstore.tx(None, -1)  # e.g. bought from the App Store page, so it names no account
+    assert appstore.send(b, untokened).json()["plan"] == "plus"
+    assert appstore.send(c, untokened).status_code == 409
+    bought = appstore.tx(b, -1)
+    assert appstore.send(c, bought).status_code == 409
+    # The buyer deletes their account and starts again: Restore gives them back what they're still paying for.
+    app.state.accounts.delete_user(app.state.accounts.by_email("b@x.com"))
+    again = appstore.account("b2@x.com")
+    assert appstore.send(again, bought).json()["plan"] == "plus"
+
+
+
+def test_apple_sign_in_locks_out_whoever_registered_the_email_first(client):
+    owner = signup(client, "a@x.com", "secret")
+    squatter = signup(client, "victim@x.com", client.post("/v1/admin/invites", json={}, headers=owner).json()["code"])
+    accounts = app.state.accounts
+    user, created = accounts.apple_user("apple-sub", "victim@x.com", True)
+    assert not created and user.email == "victim@x.com"
+    assert client.get("/v1/me", headers=squatter).status_code == 401
+    assert not accounts.has_password(user)
+    # The owner, whose account needed the server key, keeps their password.
+    admin, _ = accounts.apple_user("owner-sub", "a@x.com", True)
+    assert accounts.has_password(admin) and client.get("/v1/me", headers=owner).status_code == 200
+
+
 def test_privacy_terms_and_support_pages_are_public(client):
     for path in ("/privacy", "/terms", "/support"):
         r = client.get(path)

@@ -28,7 +28,7 @@ struct ProfileView: View {
                 if let me = session.me { identity(me) }
                 group("You") {
                     Button { homeText = home?.city ?? ""; editingHome = true } label: {
-                        row("house", "Home city", home.map { [$0.city, $0.country].filter { !$0.isEmpty }.joined(separator: ", ") } ?? "Discover looks here first")
+                        row("house", "Home city", home.map { [$0.city, $0.country].filter { !$0.isEmpty }.joined(separator: ", ") } ?? "Keeps your local places together")
                     }
                     divider
                     NavigationLink(value: Route.imports) {
@@ -36,7 +36,7 @@ struct ProfileView: View {
                     }
                     divider
                     NavigationLink(value: Route.taste) {
-                        row("heart", "Your travel taste", "Tailors your edits, briefings and concierge", chevron: true)
+                        row("heart", "Your travel taste", "Tailors your edits and briefings", chevron: true)
                     }
                 }
                 if let plan = store.plan, session.me?.isAdmin != true {
@@ -173,7 +173,7 @@ struct ProfileView: View {
             Button("Cancel", role: .cancel) {}
             Button("Save") { Task { await saveHome() } }
         } message: {
-            Text("Discover shows places around here, and places you save here go in a collection near home.")
+            Text("Places you save here go in a collection near home.")
         }
         .confirmationDialog("Sign out of The Travel Edit on this phone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { Task { dismiss(); await session.signOut() } }

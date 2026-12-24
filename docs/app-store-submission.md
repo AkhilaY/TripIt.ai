@@ -8,8 +8,13 @@ build you submit.
 - **Name:** The Travel Edit
 - **Subtitle (30 characters max):** Save places from any post
 - **Category:** Travel (primary), Lifestyle (secondary)
-- **Age rating:** 4+. In the questionnaire, answer "None" everywhere. The app has no user-generated content
-  feed and no unrestricted web access. Shared trips are private links shared only with people you invite.
+- **Age rating:** let the questionnaire work it out; don't aim for 4+. Answer from what the app shows:
+  - Alcohol references: infrequent, not "None". Saved places and The Edit include bars and wineries.
+  - AI assistant or chatbot: no. The concierge chat is off in this version (answer again if it comes back). AI does
+    read posts and write The Edit, so count that text when answering how often other sensitive content appears.
+  - User-generated content and social media: no. There's no public feed; trips are shared only with people invited.
+  - Shared location: no. A shared trip shows its plan, not where anyone is.
+  - Unrestricted web access: no. Links open one page at a time; there's no browser to type an address into.
 - **Support URL:** https://[your Fly domain]/support
 - **Privacy policy URL:** https://[your Fly domain]/privacy
 - **Marketing URL (optional):** leave blank for now

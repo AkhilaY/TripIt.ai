@@ -15,23 +15,23 @@ build you submit.
   - User-generated content and social media: no. There's no public feed; trips are shared only with people invited.
   - Shared location: no. A shared trip shows its plan, not where anyone is.
   - Unrestricted web access: no. Links open one page at a time; there's no browser to type an address into.
-- **Support URL:** https://[your Fly domain]/support
-- **Privacy policy URL:** https://[your Fly domain]/privacy
+- **Support URL:** https://my-tripit.fly.dev/support
+- **Privacy policy URL:** https://my-tripit.fly.dev/privacy
 - **Marketing URL (optional):** leave blank for now
 
 ## 2. Description
 
 **Promotional text (170 characters max, can be changed without a review):**
-Share a TikTok or Instagram post and every place in it is saved to your map, filed by city, ready to plan.
+Share a TikTok or Instagram post and the places in it are saved to your map, filed by city, ready to plan.
 
 **Description:**
 
-Found the perfect café on TikTok? A rooftop bar on Instagram? Share the post to The Travel Edit and every
-place in it is saved: found on the map, filed by city, with what the post said about it.
+Found the perfect café on TikTok? A rooftop bar on Instagram? Share the post to The Travel Edit and the
+places in it are saved: found on the map, filed by city, with what the post said about them.
 
 SAVE FROM ANYWHERE
 • Share TikTok, Instagram and YouTube posts, screenshots or map links
-• Every place is found and filed by city automatically
+• Places are found and filed by city automatically
 • Search and add places by hand at any time
 
 PLAN TRIPS THAT WORK
@@ -51,12 +51,12 @@ THE EDIT
 PLUS
 Unlimited video saves and trip export. Screenshots and map links stay free on every plan.
 Plus is an auto-renewing subscription, monthly or yearly. Payment is charged to your Apple ID and renews
-unless you cancel at least 24 hours before the end of the period. Manage it in Settings › Apple ID ›
+unless you cancel at least 24 hours before the end of the period. Manage it in Settings › your name ›
 Subscriptions.
-Terms: https://[your Fly domain]/terms · Privacy: https://[your Fly domain]/privacy
+Terms: https://my-tripit.fly.dev/terms · Privacy: https://my-tripit.fly.dev/privacy
 
-**Keywords (100 characters max, comma separated, no spaces):**
-travel,trip planner,itinerary,tiktok,instagram,saved places,map,packing list,bookings,city guide
+**Keywords (100 characters max, comma separated, no spaces after commas; no other companies' names, guideline 2.3.7):**
+itinerary,trip planner,vacation,map,packing list,bookings,city guide,restaurants,wishlist,cafes
 
 ## 3. App privacy ("nutrition label")
 

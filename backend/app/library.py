@@ -29,6 +29,9 @@ from .models import (
     ReelMetadata,
     Trip,
     TripDetail,
+    TripDraft,
+    TripImportResult,
+    TripStopIn,
 )
 from .planner import offline_plan, offline_tidy, slot_for_time
 from .schedule import balance_plan
@@ -341,6 +344,40 @@ class Library:
                 notes=text(d.notes, 2000), warning=text(d.warning, 120),
             ))
         return out
+
+    def clean_trip(self, read: TripImportResult) -> TripDraft:
+        """What Claude read, as a trip the app can show: dates that cover its bookings, and days for each city."""
+        def day(value: Optional[str]) -> Optional[date]:
+            try:
+                return date.fromisoformat((value or "")[:10])
+            except ValueError:
+                return None
+
+        bookings = self.clean_drafts(read.bookings)
+        first = [d for d in (day(b.start_at) for b in bookings) if d]
+        # A flight or train that lands the morning after doesn't add a day; a stay or a rental car does.
+        last = [d for d in (day(b.end_at) if b.end_at and b.kind in ("hotel", "car") else day(b.start_at) for b in bookings) if d]
+        start, end = day(read.start_date), day(read.end_date)
+        if first and last and (max(last) - min(first)).days < 21:
+            start, end = min([min(first), *([start] if start else [])]), max([max(last), *([end] if end else [])])
+        start = start or (min(first) if first else None)
+        days = min(21, max(1, (end - start).days + 1)) if start and end and end >= start else None
+
+        stops: list[tuple[str, str, Optional[date]]] = []
+        for s in read.stops[:12]:
+            city = " ".join(s.city.split())[:120]
+            if city and not (stops and normalize(stops[-1][0]) == normalize(city)):
+                stops.append((city, " ".join((s.country or "").split())[:80], day(s.arrive)))
+        days = max(days or max(3, 2 * len(stops)), 1)
+        stops = stops[:days]
+        # Each city's days run from arriving there to arriving in the next. Dates that don't add up: split evenly.
+        begins = [0] + [(a - start).days if a and start else -1 for _, _, a in stops[1:]]
+        if any(b <= a for a, b in zip(begins, begins[1:])) or begins[-1] >= days:
+            begins = [i * days // len(stops) for i in range(len(stops))] if stops else []
+        ends = begins[1:] + [days]
+        name = " ".join((read.name or "").split())[:120] or None
+        return TripDraft(name=name, start_date=start, days=days, bookings=bookings, stops=[
+            TripStopIn(city=c, country=k or None, days=e - b) for (c, k, _), b, e in zip(stops, begins, ends)])
 
     def add_booking(self, trip_id: str, fields: dict) -> Booking:
         booking = self.db.add_booking(trip_id, **fields)

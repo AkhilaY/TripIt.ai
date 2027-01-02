@@ -350,20 +350,36 @@ struct BookingsView: View {
         }
     }
 
+    /// Bookings outside their trip's dates that haven't passed or been kept as they are.
+    static func clashes(_ trip: Trip, _ bookings: [Booking], today: String) -> [(booking: Booking, clash: DateClash)] {
+        bookings.compactMap { b in
+            guard (b.lastDay ?? "") >= today, let clash = DateClash(b, trip: trip),
+                  !DateClash.isKept(clash.key(tripId: trip.id, title: b.title)) else { return nil }
+            return (booking: b, clash: clash)
+        }
+    }
+
     private func attentionItems(kind: String, all: [Booking], today: String) -> [AttentionItem] {
         var out: [AttentionItem] = []
         let trips = store.realTrips.filter { tripId == nil ? (tripFilter == "all" || $0.id == tripFilter) : $0.id == tripId }
         for t in trips {
             guard let start = t.startDate, t.dayCount > 0 else { continue }
             let end = BookingTime.addDays(start, t.dayCount - 1)
-            if end < today || start > BookingTime.addDays(today, 180) { continue }
             let ofTrip = all.filter { $0.tripId == t.id }
+            let clashes = Self.clashes(t, ofTrip, today: today).filter { kind == "all" || $0.booking.kind == kind }
+            for (b, clash) in clashes {
+                out.append(AttentionItem(id: clash.key(tripId: t.id, title: b.title), symbol: "exclamationmark.triangle.fill", color: Theme.warn,
+                                         title: clash.title(for: b.title), subtitle: clash.dates,
+                                         action: .setDates(tripId: t.id, clash.fix(others: ofTrip.filter { $0.id != b.id }))))
+            }
+            if end < today || start > BookingTime.addDays(today, 180) { continue }
             if kind == "all" || kind == "flight",
                let flight = ofTrip.filter({ $0.bookingKind == .flight && $0.startAt != nil }).min(by: { ($0.startAt ?? "") < ($1.startAt ?? "") }),
                let lands = flight.endDay ?? flight.startDay {
                 let gap = BookingTime.days(from: start, to: lands)
                 let key = "\(flight.id):\(start)"
-                if gap != 0, abs(gap) <= 3, start > today, !kept.contains(key) {
+                // Inside the trip, but it only gets there days after the trip starts.
+                if (1...3).contains(gap), (flight.startDay ?? start) > start, lands <= end, start > today, !kept.contains(key) {
                     out.append(AttentionItem(id: key, symbol: "exclamationmark.triangle.fill", color: Theme.warn,
                                              title: "\(flight.title) lands \(Fmt.shortDay(lands)), but your \(t.name) trip starts \(Fmt.shortDay(start))",
                                              subtitle: nil, action: .moveTrip(tripId: t.id, date: lands)))
@@ -402,6 +418,7 @@ struct BookingsView: View {
 struct AttentionItem: Identifiable {
     enum Action {
         case moveTrip(tripId: String, date: String)
+        case setDates(tripId: String, DateClash.Fix?)
         case addStay(tripId: String, city: String, checkIn: String, checkOut: String)
     }
 
@@ -440,6 +457,19 @@ private struct AttentionCard: View {
                                 }
                             }
                             .buttonStyle(PrimaryButtonStyle(compact: true)).fixedSize()
+                            Button("Keep both") { onKeep(item.id) }
+                                .font(Theme.text(.footnote)).foregroundStyle(Theme.link)
+                        case let .setDates(tripId, fix):
+                            if let fix {
+                                Button(fix.short) {
+                                    Task {
+                                        if await store.tripCall("PUT", "/v1/trips/\(tripId)/dates", ["start_date": fix.start, "days": fix.days]) != nil {
+                                            store.show("Trip is now \(DateClash.range(fix.start, BookingTime.addDays(fix.start, fix.days - 1)))")
+                                        }
+                                    }
+                                }
+                                .buttonStyle(PrimaryButtonStyle(compact: true)).fixedSize()
+                            }
                             Button("Keep both") { onKeep(item.id) }
                                 .font(Theme.text(.footnote)).foregroundStyle(Theme.link)
                         case let .addStay(tripId, city, checkIn, checkOut):

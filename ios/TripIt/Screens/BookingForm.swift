@@ -1,6 +1,40 @@
+import PDFKit
 import PhotosUI
 import SwiftUI
 import UIKit
+
+/// Gets confirmations ready to be read: photos as JPEGs, and a PDF as its text (or its pages, when it's a scan).
+enum Confirmations {
+    static func images(_ items: [PhotosPickerItem]) async -> [String] {
+        var out: [String] = []
+        for item in items {
+            guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
+                  let encoded = encode(image) else { continue }
+            out.append(encoded)
+        }
+        return out
+    }
+
+    /// Up to `pages` page images when the PDF has no text of its own.
+    static func pdf(_ url: URL, pages: Int) -> (text: String, images: [String]) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let document = PDFDocument(url: url) else { return ("", []) }
+        let text = (document.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.count > 80 { return (text, []) }
+        let images = (0..<min(pages, document.pageCount)).compactMap { i -> String? in
+            guard let page = document.page(at: i) else { return nil }
+            let box = page.bounds(for: .mediaBox)
+            let scale = min(3, 2000 / max(1, max(box.width, box.height)))
+            return encode(page.thumbnail(of: CGSize(width: box.width * scale, height: box.height * scale), for: .mediaBox))
+        }
+        return ("", images)
+    }
+
+    private static func encode(_ image: UIImage) -> String? {
+        image.scaled(maxSide: 2000).jpegData(compressionQuality: 0.8).map { "data:image/jpeg;base64,\($0.base64EncodedString())" }
+    }
+}
 
 /// A booking being added or edited.
 struct BookingFields: Equatable {
@@ -348,12 +382,7 @@ struct BookingSheet: View {
     }
 
     private func readShots(_ items: [PhotosPickerItem]) async {
-        var images: [String] = []
-        for item in items.prefix(6) {
-            guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
-                  let jpeg = image.scaled(maxSide: 2000).jpegData(compressionQuality: 0.8) else { continue }
-            images.append("data:image/jpeg;base64,\(jpeg.base64EncodedString())")
-        }
+        let images = await Confirmations.images(items)
         guard !images.isEmpty else { store.show("Couldn't open those photos", error: true); return }
         await read(text: nil, images: images)
     }
@@ -376,7 +405,7 @@ struct BookingSheet: View {
 }
 
 /// Paste a confirmation email or itinerary for Claude to read.
-private struct PasteConfirmation: View {
+struct PasteConfirmation: View {
     let onRead: (String) -> Void
     @State private var text = ""
 
@@ -391,8 +420,14 @@ private struct PasteConfirmation: View {
                                 .padding(.top, 8).padding(.leading, 5).allowsHitTesting(false)
                         }
                     }
-            } footer: {
-                EmptyView()
+            }
+            Section {
+                PasteButton(payloadType: String.self) { strings in
+                    let pasted = strings.joined(separator: "\n")
+                    Task { @MainActor in text += (text.isEmpty ? "" : "\n\n") + pasted }
+                }
+                .labelStyle(.titleAndIcon).buttonBorderShape(.capsule).tint(Theme.accent)
+                .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             }
         }
         .tripBackground()
@@ -441,6 +476,7 @@ struct BookingFormView: View {
     @State private var fields: BookingFields
     @State private var saving = false
     @State private var editing = false  // reviewing: the full form instead of the ticket
+    @State private var askingDates = false  // saving a booking that's outside the trip's dates
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
 
@@ -473,22 +509,53 @@ struct BookingFormView: View {
                 if saving { ProgressView() } else if reviewing && !editing, let onSkip {
                     Button("Skip", action: onSkip)
                 } else {
-                    Button("Save") { Task { await save() } }.disabled(!fields.isValid)
+                    Button("Save") { if clash == nil { Task { await save() } } else { askingDates = true } }.disabled(!fields.isValid)
                 }
             }
         }
+        .confirmationDialog(clash?.title ?? "", isPresented: $askingDates, titleVisibility: .visible) {
+            if let fix { Button(fix.label) { Task { await save(moving: fix) } } }
+            Button("Both are right, save it") { Task { await save() } }
+            Button(clash?.changeLabel ?? "Change the date", role: .cancel) {}
+        } message: {
+            Text(clash?.dates ?? "")
+        }
+    }
+
+    // MARK: Against the trip's dates
+
+    private var trip: Trip? { store.trips.first { $0.id == tripId } }
+
+    private var clash: DateClash? {
+        guard let trip, !trip.isLocal else { return nil }
+        return DateClash(kind: fields.kind, startAt: fields.startAt, endAt: fields.endAt, start: trip.startDate, days: trip.dayCount)
+    }
+
+    private var fix: DateClash.Fix? {
+        clash?.fix(others: store.bookings.filter { $0.tripId == tripId && $0.id != bookingId })
+    }
+
+    private func notice(_ title: String, _ detail: String?) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 17, weight: .light))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Theme.text(.subheadline, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                if let detail { Text(detail).font(Theme.text(.footnote)) }
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(Theme.dynamic(0x7C4620, 0xE0A672))
+        .padding(14)
+        .background(Theme.dynamic(0xF7EBDD, 0x3A2B1C), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     /// What was read, as a ticket: the warning first if it isn't a confirmed booking, then one tap to save.
     private var ticket: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let warning = fields.warning, !warning.isEmpty {
-                    Label(warning, systemImage: "exclamationmark.triangle.fill")
-                        .font(Theme.text(.subheadline)).foregroundStyle(Theme.dynamic(0x9A5B2B, 0xE0A672))
-                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.dynamic(0xF7EBDD, 0x3A2B1C), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
+                if let warning = fields.warning, !warning.isEmpty { notice(warning, nil) }
+                if let clash { notice(clash.title, "Your trip is \(DateClash.range(clash.start, clash.end))") }
                 Button { withAnimation { editing = true } } label: { BookingTicket(fields: fields) }
                     .buttonStyle(PressStyle())
                 Text("Tap to edit")
@@ -497,10 +564,25 @@ struct BookingFormView: View {
             .padding(20)
         }
         .safeAreaInset(edge: .bottom) {
-            Button { Task { await save() } } label: {
-                if saving { ProgressView() } else { Text(fields.warning == nil ? "Looks right · Save" : "Save it anyway") }
+            VStack(spacing: 10) {
+                if let clash {
+                    let fix = self.fix
+                    if let fix {
+                        Button { Task { await save(moving: fix) } } label: {
+                            if saving { ProgressView() } else { Text(fix.label) }
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                    }
+                    Button(clash.changeLabel) { withAnimation { editing = true } }.buttonStyle(PrimaryButtonStyle(tinted: true))
+                    Button("Both are right, save it") { Task { await save() } }
+                        .font(Theme.text(.subheadline, weight: .medium)).foregroundStyle(Theme.secondary).frame(minHeight: 40)
+                } else {
+                    Button { Task { await save() } } label: {
+                        if saving { ProgressView() } else { Text(fields.warning == nil ? "Looks right · Save" : "Save it anyway") }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                }
             }
-            .buttonStyle(PrimaryButtonStyle())
             .disabled(!fields.isValid || saving)
             .padding(.horizontal, 20).padding(.vertical, 10)
             .background(.bar)
@@ -510,6 +592,10 @@ struct BookingFormView: View {
     private var form: some View {
         let kind = fields.kind
         return Form {
+            if let clash {
+                Section { notice(clash.title, "Your trip is \(DateClash.range(clash.start, clash.end))") }
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+            }
             Section {
                 Picker("Type", selection: $fields.kind) {
                     ForEach(BookingKind.allCases) { Text($0.formLabel).tag($0) }
@@ -560,10 +646,18 @@ struct BookingFormView: View {
         }
     }
 
-    private func save() async {
+    /// Saves it; with `moving`, the trip's dates change first to take it in. Saved as it is, it isn't asked about again.
+    private func save(moving fix: DateClash.Fix? = nil) async {
         saving = true
         defer { saving = false }
         do {
+            if let fix {
+                let moved: TripDetail = try await API.shared.put("/v1/trips/\(tripId)/dates", ["start_date": fix.start, "days": fix.days])
+                store.apply(moved)
+                await store.reloadTrips()
+            } else if let clash {
+                DateClash.keep(clash.key(tripId: tripId, title: fields.title.trimmingCharacters(in: .whitespacesAndNewlines)))
+            }
             let trip: TripDetail
             if let bookingId {
                 trip = try await API.shared.patch("/v1/trips/\(tripId)/bookings/\(bookingId)", fields.body(creating: false))
@@ -572,7 +666,7 @@ struct BookingFormView: View {
             }
             store.apply(trip)
             await store.reloadBookings()
-            store.show(bookingId == nil ? "Booking saved" : "Booking updated")
+            store.show(fix != nil ? "Booking saved, and your trip moved with it" : bookingId == nil ? "Booking saved" : "Booking updated")
             onSaved()
         } catch { store.fail(error) }
     }

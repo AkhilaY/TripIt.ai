@@ -70,6 +70,7 @@ struct PaywallView: View {
                         VStack(alignment: .leading, spacing: 14) {
                             perk("infinity", "Unlimited video saves", "Every TikTok, Instagram and YouTube post you share, with no monthly count.")
                             perk("square.and.arrow.up", "Export any list or trip", "Save it as a PDF, or copy it to Notes or Notion. Trips go to your calendar too.")
+                            perk("doc.on.clipboard", "Import a whole trip", "Screenshots, emails or a PDF become a trip, with its dates and bookings filled in.")
                             perk("photo.on.rectangle", "Screenshots and map links stay free", "On every plan, as many as you like.")
                         }
                     }

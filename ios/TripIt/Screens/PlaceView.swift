@@ -224,7 +224,7 @@ struct PlaceView: View {
         let reel = detail?.reels.first
         let quote = p.tips ?? (p.summary.isEmpty ? nil : p.summary)
         return VStack(alignment: .leading, spacing: 12) {
-            Text("Why you saved it").font(Theme.serif(19)).foregroundStyle(Theme.label)
+            Text(p.savedBy.map { $0.you ? "Why you saved it" : "Why \($0.first) saved it" } ?? "Why you saved it").font(Theme.serif(19)).foregroundStyle(Theme.label)
             Card(padding: 14) {
                 HStack(alignment: .top, spacing: 14) {
                     if let reel {
@@ -237,7 +237,7 @@ struct PlaceView: View {
                             Text(reel.creator.map { "@\($0)" } ?? reel.platform.capitalized).font(Theme.text(.subheadline)).foregroundStyle(Theme.label)
                             Text("From a post · saved \(Self.savedDate(p.createdAt))").font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
                         } else {
-                            Text("Saved by you").font(Theme.text(.subheadline)).foregroundStyle(Theme.label)
+                            Text(p.savedBy.map { $0.you ? "Saved by you" : "Saved by \($0.first)" } ?? "Saved by you").font(Theme.text(.subheadline)).foregroundStyle(Theme.label)
                             Text("Saved \(Self.savedDate(p.createdAt))").font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
                         }
                         if let quote {
@@ -249,35 +249,17 @@ struct PlaceView: View {
                                 .font(Theme.text(.subheadline)).foregroundStyle(Theme.link).frame(minHeight: 36)
                         }
                         if p.mentionCount >= 2 {
-                            Text("In \(p.mentionCount) posts you saved").font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
+                            Text(p.savedBy?.you == false ? "In \(p.mentionCount) saved posts" : "In \(p.mentionCount) posts you saved").font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
                         }
                     }
                     Spacer(minLength: 0)
                 }
-                if editingNote || !notes.isEmpty {
+                if p.savedBy == nil, editingNote || !notes.isEmpty {
                     Divider().overlay(Theme.border).padding(.vertical, 12)
-                    TextField("Your note", text: $notes, axis: .vertical)
-                        .lineLimit(1...10)
-                        .font(Theme.text(.subheadline))
-                        .focused($noteFocused)
-                        .onChange(of: notes) { _, _ in noteSaved = false; scheduleNotesSave(p) }
-                        .onChange(of: noteFocused) { _, focused in if !focused { saveNotes(p) } }
-                    HStack {
-                        if noteFocused {
-                            Text(noteSaved ? "Saved" : "Saves as you type")
-                                .font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
-                                .animation(.easeOut(duration: 0.2), value: noteSaved)
-                            Spacer()
-                            Button("Done") { saveNotes(p); noteFocused = false }
-                                .font(Theme.text(.subheadline, weight: .medium)).foregroundStyle(Theme.label)
-                                .frame(minHeight: 32)
-                        } else if noteSaved {
-                            Text("Saved").font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
-                        }
-                    }
-                    .padding(.top, 6)
+                    noteEditor(p)
                 }
             }
+            if p.savedBy != nil { everyonesNotes(p).padding(.top, 12) }
             if !editingNote && notes.isEmpty {
                 Button { editingNote = true; noteFocused = true } label: {
                     Label("Add your own note", systemImage: "square.and.pencil").font(Theme.text(.subheadline)).foregroundStyle(Theme.label)
@@ -287,9 +269,71 @@ struct PlaceView: View {
         }
     }
 
+    /// On a trip planned together: what each person wrote, then your own note to change.
+    @ViewBuilder private func everyonesNotes(_ p: Place) -> some View {
+        let others = (p.notes ?? []).filter { !$0.you }
+        let writing = editingNote || !notes.isEmpty
+        if !others.isEmpty || writing {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Notes").font(Theme.serif(19)).foregroundStyle(Theme.label)
+                Card(padding: 14) {
+                    ForEach(others) { note in
+                        if note.id != others.first?.id { Divider().overlay(Theme.border).padding(.vertical, 12) }
+                        signed(note.name, you: false, note.updatedAt) {
+                            Text(note.text).font(Theme.text(.subheadline)).foregroundStyle(Theme.label)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if writing {
+                        if !others.isEmpty { Divider().overlay(Theme.border).padding(.vertical, 12) }
+                        let mine = p.notes?.first(where: \.you)
+                        signed(mine?.name ?? trip?.members?.first(where: \.you)?.name ?? "You", you: true, mine?.updatedAt) { noteEditor(p) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func signed<Written: View>(_ name: String, you: Bool, _ at: String?, @ViewBuilder _ content: () -> Written) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            MiniFace(name: name, you: you, size: 30)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(you ? "You" : name).font(Theme.text(.subheadline, weight: .medium)).foregroundStyle(Theme.label)
+                    if let at { Text(Self.savedDate(at)).font(Theme.text(.caption)).foregroundStyle(Theme.secondary) }
+                }
+                content()
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder private func noteEditor(_ p: Place) -> some View {
+        TextField("Your note", text: $notes, axis: .vertical)
+            .lineLimit(1...10)
+            .font(Theme.text(.subheadline))
+            .focused($noteFocused)
+            .onChange(of: notes) { _, _ in noteSaved = false; scheduleNotesSave(p) }
+            .onChange(of: noteFocused) { _, focused in if !focused { saveNotes(p) } }
+        HStack {
+            if noteFocused {
+                Text(noteSaved ? "Saved" : "Saves as you type")
+                    .font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
+                    .animation(.easeOut(duration: 0.2), value: noteSaved)
+                Spacer()
+                Button("Done") { saveNotes(p); noteFocused = false }
+                    .font(Theme.text(.subheadline, weight: .medium)).foregroundStyle(Theme.label)
+                    .frame(minHeight: 32)
+            } else if noteSaved {
+                Text("Saved").font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
+            }
+        }
+        .padding(.top, 6)
+    }
+
     private static func savedDate(_ iso: String) -> String {
         // The server's time is UTC; the day is yours.
-        guard let date = ISO8601DateFormatter().date(from: iso.prefix(19) + "Z") else { return "recently" }
+        guard let date = ISO8601DateFormatter().date(from: String(iso.prefix(19)) + "Z") else { return "recently" }
         return date.formatted(.dateTime.day().month(.abbreviated))
     }
 

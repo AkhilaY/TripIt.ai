@@ -164,6 +164,8 @@ struct BookingLine: View {
 struct TripSuggestions: View {
     let trip: TripDetail
     @Environment(Store.self) private var store
+    @Environment(Router.self) private var router
+    @AppStorage("bookings.kept") private var kept = ""  // read so that keeping one takes it off this page
     @AppStorage("trip.suggestions.dismissed") private var dismissed = ""
 
     private var key: String { trip.id + ":" + trip.bookings.map(\.id).joined() }
@@ -171,6 +173,14 @@ struct TripSuggestions: View {
     private var startDay: String? {
         guard trip.startDate == nil else { return nil }
         return Journeys.outbound(trip.bookings).first?.startDay ?? trip.bookings.compactMap(\.startDay).min()
+    }
+
+    /// Bookings outside the trip's dates, with what to call each.
+    private var outside: [(key: String, title: String)] {
+        guard !trip.isLocal, let summary = store.trips.first(where: { $0.id == trip.id }) else { return [] }
+        return BookingsView.clashes(summary, trip.bookings, today: Fmt.iso(Date())).map {
+            (key: $0.clash.key(tripId: trip.id, title: $0.booking.title), title: $0.clash.title(for: $0.booking.title))
+        }
     }
 
     private var newCities: [String] {
@@ -188,12 +198,22 @@ struct TripSuggestions: View {
 
     var body: some View {
         let cities = newCities
-        if !dismissed.split(separator: ",").contains(Substring(key)), startDay != nil || !cities.isEmpty {
+        let off = outside.filter { !kept.contains($0.key) }
+        if !dismissed.split(separator: ",").contains(Substring(key)), startDay != nil || !cities.isEmpty || !off.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text("FROM YOUR BOOKINGS").font(Theme.text(.caption2, weight: .medium)).kerning(1.6).foregroundStyle(Theme.secondary)
                 if let day = startDay, let date = Fmt.day(day) {
                     row("Start the trip on \(date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))", "Set") {
                         _ = await store.tripCall("PATCH", "/v1/trips/\(trip.id)", ["start_date": day])
+                    }
+                }
+                if let first = off.first {
+                    HStack {
+                        Text(off.count == 1 ? first.title : "\(off.count) bookings are outside your trip")
+                            .font(Theme.text(.subheadline)).foregroundStyle(Theme.label)
+                        Spacer(minLength: 8)
+                        Button("Review") { router.push(.bookings(tripId: trip.id)) }
+                            .font(Theme.text(.subheadline, weight: .medium)).buttonStyle(.borderless)
                     }
                 }
                 ForEach(cities, id: \.self) { city in

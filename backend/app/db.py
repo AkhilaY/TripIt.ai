@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
 from .cuisine import cuisine_of
-from .models import Booking, BookingListItem, ExtractionResult, Folder, Job, JobStatus, Place, Reel, ReelMetadata, Trip, TripDetail
+from .models import Booking, BookingListItem, ExtractionResult, Folder, Job, JobStatus, PersonRef, Place, PlaceNote, Reel, ReelMetadata, Trip, TripDetail
 
 log = logging.getLogger(__name__)
 
@@ -218,6 +218,15 @@ CREATE TABLE IF NOT EXISTS trip_members (
     PRIMARY KEY (trip_id, user_id)
 );
 
+-- A note by someone who plans a trip with the place's owner. The owner's own note is places.user_notes.
+CREATE TABLE IF NOT EXISTS place_notes (
+    place_id TEXT NOT NULL REFERENCES places(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (place_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS trip_places (
     trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
     place_id TEXT NOT NULL REFERENCES places(id) ON DELETE CASCADE,
@@ -314,6 +323,7 @@ MIGRATIONS = {
         ("event_date", "TEXT"), ("event_end_date", "TEXT"), ("venue", "TEXT"),
         ("saved", "INTEGER NOT NULL DEFAULT 1"),  # 0 for a place an AI plan suggested that you haven't kept
         ("user_id", "TEXT"),
+        ("noted_at", "TEXT"),  # when the owner's note was last changed
     ],
     "trips": [("share_token", "TEXT"), ("kind", "TEXT NOT NULL DEFAULT 'trip'"), ("user_id", "TEXT"), ("stops", "TEXT"),
               ("invite_token", "TEXT")],
@@ -333,7 +343,7 @@ PLACE_COLUMNS = (
     "opening_hours", "hours_checked_at", "photos", "photos_checked_at", "must_do", "start_time",
     "rating", "rating_count", "rating_checked_at", "website", "phone", "contact_checked_at",
     "reserve_url", "reserve_provider", "reserve_checked_at", "booking_kind", "booking_need", "booking_note", "booking_checked_at",
-    "event_date", "event_end_date", "venue", "saved",
+    "event_date", "event_end_date", "venue", "saved", "noted_at",
 )
 # Where a place sits in one trip's itinerary; kept per trip in trip_places.
 MEMBER_COLUMNS = ("day_number", "day_order", "time_of_day", "day_note", "start_time", "suggested", "suggestion_note")
@@ -643,6 +653,30 @@ class Database:
     def update_trip(self, trip_id: str, **changes: Any) -> None:
         self._update("trips", trip_id, TRIP_COLUMNS, changes)
 
+    def set_trip_dates(self, trip_id: str, start: date, days: int) -> None:
+        """Moves the trip, or makes it longer. A trip that now starts earlier but still covers its old first day gains
+        days at the front, so what's planned stays on its date; otherwise the whole plan moves with the trip."""
+        rows = self._rows("SELECT start_date, day_count, day_titles, stops FROM trips WHERE id = ?", (trip_id,))
+        if not rows:
+            return
+        old = date.fromisoformat(rows[0]["start_date"]) if rows[0]["start_date"] else None
+        days = max(days, rows[0]["day_count"] or 0)
+        shift = (old - start).days if old and start < old <= start + timedelta(days=days - 1) else 0
+        shift = min(shift, days - (rows[0]["day_count"] or 0))  # never past the trip's last day
+        titles = [f"Day {n}" for n in range(1, days + 1)]
+        for i, title in enumerate(json.loads(rows[0]["day_titles"] or "[]")):
+            if title and not _re.fullmatch(r"Day \d+", title) and i + shift < days:
+                titles[i + shift] = title
+        changes: dict[str, Any] = {"start_date": start, "day_count": days, "day_titles": titles}
+        if shift:
+            stops = json.loads(rows[0]["stops"]) if rows[0]["stops"] else []
+            if stops:
+                changes["stops"] = [{**stops[0], "days": int(stops[0].get("days") or 1) + shift}, *stops[1:]]
+            mine, args = _trips_i_can_open("trip_places", "trip_id")
+            self._exec(f"UPDATE trip_places SET day_number = day_number + ? WHERE trip_id = ? AND day_number IS NOT NULL{mine}",
+                       (shift, trip_id, *args))
+        self.update_trip(trip_id, **changes)
+
     def delete_trip(self, trip_id: str) -> None:
         """Deletes the trip; its places stay saved. Suggestions you never kept go with it."""
         mine, args = _mine()
@@ -738,7 +772,7 @@ class Database:
         else:
             mine, args = _places_i_can_open("p")
             rows = self._rows(f"{PLACE_SELECT} WHERE p.id = ?{mine}", (place_id, *args))
-        return self._place(rows[0]) if rows else None
+        return self._with_people(rows, trip_id)[0] if rows else None
 
     def list_places(self, trip_id: Optional[str] = None, saved_only: bool = False) -> list[Place]:
         """A trip's stops, or every place (saved_only: leave out AI suggestions you haven't kept)."""
@@ -748,7 +782,42 @@ class Database:
         else:
             mine, args = _mine("p")  # your Library: only your own places, never a travel partner's
             rows = self._rows(f"{PLACE_SELECT} WHERE 1{' AND p.saved = 1' if saved_only else ''}{mine} ORDER BY p.created_at, p.rowid", args)
-        return [self._place(r) for r in rows]
+        return self._with_people(rows, trip_id)
+
+    def _with_people(self, rows: list[sqlite3.Row], trip_id: Optional[str] = None) -> list[Place]:
+        """The places, and for those on a trip planned together: who saved each, and everyone's own note. A person's
+        note is only seen by the people on a trip with them that has the place. user_notes is always your own note."""
+        places = [self._place(r) for r in rows]
+        uid = _uid()
+        if not uid or not rows:
+            return places
+        shared = [r["id"] for r in self._rows(
+            "SELECT id FROM trips WHERE id IN (SELECT trip_id FROM trip_members) "
+            "AND (user_id = ? OR id IN (SELECT trip_id FROM trip_members WHERE user_id = ?))", (uid, uid))
+            if not trip_id or r["id"] == trip_id]
+        people: dict[str, dict[str, str]] = {}  # place: everyone on your trips with it, by id
+        for trip in shared:
+            names = {m["id"]: m["name"] or m["email"].split("@")[0] for m in self.members(trip)}
+            for r in self._rows("SELECT place_id FROM trip_places WHERE trip_id = ?", (trip,)):
+                people.setdefault(r["place_id"], {}).update(names)
+        for row, place in zip(rows, places):
+            owner, mine = row["user_id"], row["user_notes"] or ""
+            together = people.get(place.id)
+            if not together and owner in (uid, None):
+                continue
+            notes = {r["user_id"]: r for r in self._rows("SELECT * FROM place_notes WHERE place_id = ?", (place.id,))}
+            if owner != uid:
+                place.user_notes = notes[uid]["text"] if uid in notes else ""
+            if not together or not owner:
+                continue
+            if place.saved:
+                name = together.get(owner) or next((u["name"] or u["email"].split("@")[0] for u in self._rows(
+                    "SELECT name, email FROM users WHERE id = ?", (owner,))), None)
+                place.saved_by = PersonRef(user_id=owner, name=name, you=owner == uid) if name else None
+            written = [(owner, mine, row["noted_at"])] + [(u, r["text"], r["updated_at"]) for u, r in notes.items() if u != owner]
+            place.notes = [PlaceNote(user_id=u, name=together[u], you=u == uid, text=text, updated_at=at)
+                           for u, text, at in written if text.strip() and u in together]
+        return places
 
     def find_saved(self, name: str, city: Optional[str] = None) -> Optional[Place]:
         """A saved place with this name (in this city, when given): saving it again shouldn't duplicate it."""
@@ -762,6 +831,21 @@ class Database:
     def update_place(self, place_id: str, trip_id: Optional[str] = None, **changes: Any) -> None:
         """Updates a place. Its day, order, time slot and note are per trip, so changing them needs trip_id;
         start_time with trip_id is the stop's exact time on that trip, without it an event's own start."""
+        if "user_notes" in changes:
+            uid = _uid()
+            owner = next((r["user_id"] for r in self._rows("SELECT user_id FROM places WHERE id = ?", (place_id,))), None)
+            if uid and owner and owner != uid:  # someone else's place on a shared trip: your note sits beside theirs
+                text = changes.pop("user_notes") or ""
+                if self.get_place(place_id) is None:
+                    return
+                if text.strip():
+                    self._exec("INSERT INTO place_notes (place_id, user_id, text, updated_at) VALUES (?, ?, ?, ?) "
+                               "ON CONFLICT (place_id, user_id) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at",
+                               (place_id, uid, text, now().isoformat()))
+                else:
+                    self._exec("DELETE FROM place_notes WHERE place_id = ? AND user_id = ?", (place_id, uid))
+            else:
+                changes["noted_at"] = now().isoformat()
         member = {k: v for k, v in changes.items() if k in MEMBER_COLUMNS and (trip_id or k != "start_time")}
         if member and not trip_id:
             raise ValueError(f"{', '.join(member)} belong to a trip; pass trip_id")

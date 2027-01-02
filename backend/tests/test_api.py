@@ -4024,3 +4024,105 @@ def test_forgot_password_by_emailed_code(client, monkeypatch):
     assert client.post("/v1/auth/login", json={"email": "me@x.com", "password": "new password 2"}).status_code == 200
     again = client.post("/v1/auth/reset", json={"email": "me@x.com", "code": code, "password": "another one 3"})
     assert again.status_code == 422  # a code works once
+
+
+def test_import_a_whole_trip(client, monkeypatch):
+    import app.main as main
+    from app.models import ImportedStop, TripImportResult
+
+    def draft(kind, title, start, end=None, **more):
+        blank = dict.fromkeys(("origin", "destination", "address", "confirmation", "party_size", "notes"))
+        return BookingDraft(**{**blank, "kind": kind, "title": title, "start_at": start, "end_at": end, **more})
+
+    owner = signup(client, "me@x.com", "secret")  # the owner has Plus
+    assert client.put("/v1/me/ai-consent", json={"granted": True}, headers=owner).status_code == 200
+    client.messages.outputs[TripImportResult] = TripImportResult(
+        name="Paris & Rome", start_date="2027-04-09", end_date="2027-04-15",
+        stops=[ImportedStop(city="Paris", country="France", arrive="2027-04-10"), ImportedStop(city="Rome", country="Italy", arrive="2027-04-13")],
+        bookings=[draft("flight", "AF 007", "2027-04-09T19:30", "2027-04-10T08:50", origin="JFK", destination="CDG"),
+                  draft("hotel", "Hotel Artemide", "2027-04-13", "2027-04-16"),
+                  draft("other", "Fare search", "2027-04-12", warning="A quote")])
+    read = client.post("/v1/trips/read", json={"text": "Your trip"}, headers=owner)
+    assert read.status_code == 200, read.text
+    trip = read.json()
+    assert (trip["name"], trip["start_date"], trip["days"]) == ("Paris & Rome", "2027-04-09", 8)  # to the last check-out
+    assert [(s["city"], s["days"]) for s in trip["stops"]] == [("Paris", 4), ("Rome", 4)]
+    assert trip["bookings"][2]["warning"] == "A quote"
+    assert client.get("/v1/trips", headers=owner).json() == []  # nothing saved by reading
+
+    keep = [{k: v for k, v in b.items() if v is not None and k != "warning"} for b in trip["bookings"][:2]]
+    made = client.post("/v1/trips", json={"name": trip["name"], "start_date": trip["start_date"], "days": trip["days"],
+                                          "stops": trip["stops"], "bookings": keep}, headers=owner)
+    assert made.status_code == 201, made.text
+    assert [b["title"] for b in made.json()["bookings"]] == ["AF 007", "Hotel Artemide"] and made.json()["day_count"] == 8
+    assert client.post("/v1/trips", json={"name": "X", "bookings": [{"title": "No type"}]}, headers=owner).status_code == 422
+    assert len(client.get("/v1/trips", headers=owner).json()) == 1  # all or nothing
+
+    # Dates that don't add up still make a trip that fits them.
+    client.messages.outputs[TripImportResult] = TripImportResult(
+        name=None, start_date="soon", end_date=None, bookings=[],
+        stops=[ImportedStop(city=c, country=None, arrive=None) for c in ("Lisbon", "lisbon", "Porto")])
+    odd = client.post("/v1/trips/read", json={"text": "Lisbon then Porto"}, headers=owner).json()
+    assert odd["start_date"] is None and [(s["city"], s["days"]) for s in odd["stops"]] == [("Lisbon", 2), ("Porto", 2)]
+    client.messages.outputs[TripImportResult] = TripImportResult(name=None, start_date=None, end_date=None, bookings=[], stops=[])
+    assert client.post("/v1/trips/read", json={"text": "hello"}, headers=owner).json()["stops"] == []
+    assert client.post("/v1/trips/read", json={}, headers=owner).status_code == 422
+
+    monkeypatch.setattr(main, "_plan", lambda request, user: SimpleNamespace(plan="free"))
+    refused = client.post("/v1/trips/read", json={"text": "Your trip"}, headers=owner)
+    assert refused.status_code == 402 and "Importing" in refused.json()["detail"]
+
+
+def test_trip_dates_move_or_grow_without_losing_the_plan(client):
+    place = client.post("/v1/places", json={"name": "Carette", "city": "Paris"}, headers=H).json()["place"]["id"]
+    trip = client.post("/v1/trips", json={"name": "T", "start_date": "2027-01-20", "days": 4, "place_ids": [place],
+                                          "stops": [{"city": "Paris", "days": 2}, {"city": "Rome", "days": 2}]}, headers=H).json()
+    client.patch(f"/v1/places/{place}", json={"trip_id": trip["id"], "day_number": 2}, headers=H)
+
+    def dates(start, days):
+        r = client.put(f"/v1/trips/{trip['id']}/dates", json={"start_date": start, "days": days}, headers=H)
+        assert r.status_code == 200, r.text
+        t = r.json()
+        return t["start_date"], t["day_count"], t["places"][0]["day_number"], [s["days"] for s in t["stops"]], len(t["day_titles"])
+
+    assert dates("2027-04-09", 4) == ("2027-04-09", 4, 2, [2, 2], 4)  # moved: day 2 is still day 2
+    assert dates("2027-04-09", 6) == ("2027-04-09", 6, 2, [2, 4], 6)  # longer at the end
+    assert dates("2027-04-07", 8) == ("2027-04-07", 8, 4, [4, 4], 8)  # longer at the front: Apr 10 stays Apr 10
+    assert dates("2027-04-07", 2)[1] == 8  # never shorter
+    assert client.put(f"/v1/trips/{trip['id']}/dates", json={"start_date": "2027-04-07", "days": 22}, headers=H).status_code == 422
+
+
+def test_shared_trips_say_who_saved_a_place_and_who_wrote_each_note(client):
+    owner = signup(client, "maya@x.com", "secret")
+    code = client.post("/v1/admin/invites", json={"note": "Sam"}, headers=owner).json()["code"]
+    sam = signup(client, "sam@x.com", code)
+    code = client.post("/v1/admin/invites", json={"note": "Kim"}, headers=owner).json()["code"]
+    kim = signup(client, "kim@x.com", code)
+    place = client.post("/v1/places", json={"name": "Carlotta", "city": "London"}, headers=owner).json()["place"]["id"]
+    client.patch(f"/v1/places/{place}", json={"user_notes": "Ask for a booth"}, headers=owner)
+    assert client.get(f"/v1/places/{place}", headers=owner).json()["place"]["saved_by"] is None  # only yours so far
+
+    def share(name, person):
+        trip = client.post("/v1/trips", json={"name": name, "place_ids": [place]}, headers=owner).json()["id"]
+        token = client.post(f"/v1/trips/{trip}/invite", headers=owner).json()["token"]
+        assert client.post(f"/v1/join/{token}", headers=person).status_code == 200
+        return trip
+
+    def seen(trip, who):
+        p = client.get(f"/v1/trips/{trip}", headers=who).json()["places"][0]
+        return p["saved_by"]["name"], p["saved_by"]["you"], p["user_notes"], [(n["name"], n["you"], n["text"]) for n in p["notes"]]
+
+    with_sam, with_kim = share("With Sam", sam), share("With Kim", kim)
+    assert seen(with_sam, sam) == ("maya", False, "", [("maya", False, "Ask for a booth")])
+    r = client.patch(f"/v1/places/{place}", json={"user_notes": "Need to go!!"}, headers=sam)
+    assert r.status_code == 200 and r.json()["user_notes"] == "Need to go!!" and len(r.json()["notes"]) == 2
+    assert seen(with_sam, owner) == ("maya", True, "Ask for a booth", [("maya", True, "Ask for a booth"), ("sam", False, "Need to go!!")])
+    assert seen(with_kim, kim)[3] == [("maya", False, "Ask for a booth")]  # Sam's note isn't Kim's to read
+    assert [n["name"] for n in client.get(f"/v1/places/{place}", headers=kim).json()["place"]["notes"]] == ["maya"]
+    assert len(next(p for p in client.get("/v1/places", headers=owner).json() if p["id"] == place)["notes"]) == 2
+
+    shared = client.post(f"/v1/trips/{with_sam}/share", headers=owner).json()["path"].rstrip("/").split("/")[-1]
+    public = client.get(f"/v1/shared/{shared}").json()["places"][0]
+    assert "notes" not in public and "saved_by" not in public
+    client.patch(f"/v1/places/{place}", json={"user_notes": " "}, headers=sam)
+    assert len(seen(with_sam, owner)[3]) == 1

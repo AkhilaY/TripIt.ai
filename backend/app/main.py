@@ -100,6 +100,9 @@ from .models import (
     PushSubscriptionRequest,
     Reel,
     ReadBookingsRequest,
+    ReadTripRequest,
+    TripDates,
+    TripDraft,
     ReorderRequest,
     ScreenshotJobRequest,
     SearchPlacesRequest,
@@ -1057,7 +1060,30 @@ async def create_trip(body: NewTripRequest, request: Request) -> TripDetail:
     unknown = [pid for pid in body.place_ids if _db(request).get_place(pid) is None]
     if unknown:
         raise HTTPException(status_code=422, detail="Some of those places are no longer saved")
-    return await _library(request).create_trip(body, request.app.state.claude, _taste(request))
+    if any(not b.kind or not b.title for b in body.bookings):
+        raise HTTPException(status_code=422, detail="A booking needs a type and a name")
+    trip = await _library(request).create_trip(body, request.app.state.claude, _taste(request))
+    for b in body.bookings:
+        _library(request).add_booking(trip.id, {k: getattr(b, k) for k in b.model_fields_set if k != "place_id"})
+    return _trip_or_404(request, trip.id) if body.bookings else trip
+
+
+@app.post("/v1/trips/read", response_model=TripDraft, dependencies=[Auth, AIConsent])
+async def read_trip(body: ReadTripRequest, request: Request) -> TripDraft:
+    """Reads a whole trip (cities, dates, bookings) from screenshots or pasted text. Part of Plus. Nothing is saved:
+    the app shows it to check, then makes it with POST /v1/trips."""
+    _require_plus(request, "Importing a trip is part of Plus.")
+    text = (body.text or "").strip() or None
+    if not text and not body.images:
+        raise HTTPException(status_code=422, detail="Paste the confirmation or add a screenshot")
+    images = _decode_images(body.images)
+    if request.app.state.claude is None:
+        raise HTTPException(status_code=503, detail="This isn't available right now")
+    try:
+        result = await request.app.state.claude.extract_trip(text, images, date.today().isoformat())
+    except ClaudeError as e:
+        raise _claude_http(e)
+    return _library(request).clean_trip(result)
 
 
 def _taste(request: Request) -> Optional[str]:
@@ -1207,6 +1233,15 @@ async def sort_trip_by_city(trip_id: str, request: Request) -> TripDetail:
     """Puts each place on one of its own city's days, following the route (no AI)."""
     _trip_or_404(request, trip_id)
     _library(request).sort_by_city(trip_id)
+    return _trip_or_404(request, trip_id)
+
+
+@app.put("/v1/trips/{trip_id}/dates", response_model=TripDetail, dependencies=[Auth])
+async def set_trip_dates(trip_id: str, body: TripDates, request: Request) -> TripDetail:
+    """Moves the trip or makes it longer (it never gets shorter here, so no planned day is lost)."""
+    if _trip_or_404(request, trip_id).kind == "local":
+        raise HTTPException(status_code=422, detail="Your home city doesn't have dates")
+    _db(request).set_trip_dates(trip_id, body.start_date, body.days)
     return _trip_or_404(request, trip_id)
 
 
@@ -1850,10 +1885,10 @@ def _shared_or_404(request: Request, token: str) -> TripDetail:
 
 
 def _public_trip(trip: TripDetail, settings: Settings) -> dict:
-    """What a shared link shows: everything but your own notes."""
+    """What a shared link shows: everything but your notes and who saved what."""
     data = trip.model_dump(mode="json", exclude={"share_token", "bookings"})
     for p in data["places"]:
-        for key in ("user_notes", "hours_checked_at", "photos_checked_at", "rating_checked_at", "contact_checked_at", "reserve_checked_at", "booking_checked_at"):
+        for key in ("user_notes", "notes", "saved_by", "hours_checked_at", "photos_checked_at", "rating_checked_at", "contact_checked_at", "reserve_checked_at", "booking_checked_at"):
             p.pop(key, None)
     data["reels"] = [
         {k: r[k] for k in ("id", "url", "platform", "title", "creator")}
@@ -1992,10 +2027,10 @@ async def remove_sample(request: Request) -> Response:
     return Response(status_code=204)
 
 
-def _require_plus(request: Request) -> None:
+def _require_plus(request: Request, message: str = "Exporting is part of Plus.") -> None:
     user = getattr(request.state, "user", None)  # None: the server key, which is the owner's
     if user is not None and _plan(request, user).plan != "plus":
-        raise HTTPException(status_code=402, detail="Exporting is part of Plus.")
+        raise HTTPException(status_code=402, detail=message)
 
 
 async def _image_data(url: str) -> Optional[str]:

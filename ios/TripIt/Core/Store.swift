@@ -441,6 +441,7 @@ final class Store {
             switch method {
             case "DELETE": trip = try await api.delete(path)
             case "PATCH": trip = try await api.patch(path, body)
+            case "PUT": trip = try await api.put(path, body)
             default: trip = try await api.post(path, body)
             }
             apply(trip)

@@ -23,6 +23,25 @@ struct OpeningHours: Codable, Hashable {
     var source: String
 }
 
+/// Who saved a place, on a trip planned together.
+struct PersonRef: Codable, Hashable {
+    var userId: String
+    var name: String
+    var you: Bool
+
+    var first: String { name.split(separator: " ").first.map(String.init) ?? name }
+}
+
+/// Someone's own note on a place, on a trip planned together.
+struct PlaceNote: Codable, Hashable, Identifiable {
+    var userId: String
+    var name: String
+    var you: Bool
+    var text: String
+    var updatedAt: String?
+    var id: String { userId }
+}
+
 struct Place: Codable, Identifiable, Hashable {
     var id: String
     var tripId: String?
@@ -34,7 +53,9 @@ struct Place: Codable, Identifiable, Hashable {
     var recommendedItems: [String]
     var priceHint: String?
     var tips: String?
-    var userNotes: String
+    var userNotes: String  // your own
+    var savedBy: PersonRef?  // these two only on trips planned together
+    var notes: [PlaceNote]?
     var confidence: String
     var visited: Bool
     var neighborhood: String?
@@ -125,6 +146,20 @@ struct BookingDraft: Codable, Hashable {
     var partySize: Int?
     var notes: String?
     var warning: String?  // set when it isn't a confirmed booking (a fare search, a quote)
+}
+
+/// A whole trip read from confirmations, to check before it's made.
+struct TripDraft: Decodable {
+    struct Stop: Decodable {
+        var city: String
+        var days: Int
+    }
+
+    var name: String?
+    var stops: [Stop]
+    var startDate: String?
+    var days: Int
+    var bookings: [BookingDraft]
 }
 
 struct Lounge: Codable, Hashable {

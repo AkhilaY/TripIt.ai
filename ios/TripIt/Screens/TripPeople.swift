@@ -161,6 +161,7 @@ struct InviteSheet: View {
             let trip: Trip = try await API.shared.post("/v1/join/\(token)")
             await store.reloadTrips()
             _ = try? await store.loadTrip(trip.id)  // so the trip opens filled in
+            await store.reloadBookings()
             Haptics.success()
             onClose(true)
             onJoined(trip)

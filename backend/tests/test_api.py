@@ -1710,7 +1710,7 @@ def test_read_bookings_from_text_and_screenshots(client):
         BookingDraft(kind="flight", title=" BA  178 ", start_at="2026-11-07T19:25", end_at="2026-02-31", origin="JFK", destination="LHR",
                      address=None, confirmation="ABC123", party_size=None, notes="Terminal 7"),
         BookingDraft(kind="hotel", title="The Hoxton", start_at="Nov 8", end_at="2026-11-12", origin=None, destination=None,
-                     address="199 High Holborn", confirmation=None, party_size=500, notes=None),
+                     address="199 High Holborn", confirmation=None, party_size=500, notes=None, warning="A quote, not a booking"),
         BookingDraft(kind="other", title="   ", start_at=None, end_at=None, origin=None, destination=None, address=None,
                      confirmation=None, party_size=None, notes=None)])
     jpeg = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff fake").decode()
@@ -1718,6 +1718,7 @@ def test_read_bookings_from_text_and_screenshots(client):
     assert r.status_code == 200
     drafts = r.json()
     assert [d["title"] for d in drafts] == ["BA 178", "The Hoxton"]  # the blank one is dropped; spaces are tidied
+    assert [d["warning"] for d in drafts] == [None, "A quote, not a booking"]
     assert drafts[0]["end_at"] is None and drafts[1]["start_at"] is None and drafts[1]["party_size"] is None  # impossible values
     assert drafts[0]["start_at"] == "2026-11-07T19:25" and drafts[0]["confirmation"] == "ABC123"
     sent = client.messages.calls[-1]

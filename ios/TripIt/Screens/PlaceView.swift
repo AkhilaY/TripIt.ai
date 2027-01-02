@@ -288,7 +288,8 @@ struct PlaceView: View {
     }
 
     private static func savedDate(_ iso: String) -> String {
-        guard let date = Fmt.day(iso) else { return "recently" }
+        // The server's time is UTC; the day is yours.
+        guard let date = ISO8601DateFormatter().date(from: iso.prefix(19) + "Z") else { return "recently" }
         return date.formatted(.dateTime.day().month(.abbreviated))
     }
 

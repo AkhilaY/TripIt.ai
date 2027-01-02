@@ -338,7 +338,7 @@ class Library:
                 kind=d.kind, title=title, start_at=valid(d.start_at), end_at=valid(d.end_at),
                 origin=text(d.origin, 80), destination=text(d.destination, 80), address=text(d.address, 300),
                 confirmation=text(d.confirmation, 60), party_size=d.party_size if d.party_size and 1 <= d.party_size <= 100 else None,
-                notes=text(d.notes, 2000),
+                notes=text(d.notes, 2000), warning=text(d.warning, 120),
             ))
         return out
 

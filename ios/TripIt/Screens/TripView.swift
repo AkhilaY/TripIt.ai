@@ -136,7 +136,7 @@ struct TripView: View {
     private func menu(_ trip: TripDetail) -> some View {
         Menu {
             Section {
-                Button { Task { await share(trip) } } label: { Label(trip.shareToken == nil ? "Share a link" : "Share link", systemImage: "square.and.arrow.up") }
+                Button { Task { await share(trip) } } label: { Label(trip.shareToken == nil ? "Share a view-only link" : "Share view-only link", systemImage: "square.and.arrow.up") }
                 if trip.shareToken != nil {
                     Button(role: .destructive) { Task { await stopSharing(trip) } } label: { Label("Stop sharing", systemImage: "link.badge.plus") }
                 }

@@ -700,6 +700,9 @@ class JoinPreview(BaseModel):
     day_count: int = 0
     owner_name: str
     people: int = 1
+    country: str = ""
+    place_count: int = 0
+    photo: Optional[dict] = None  # the city's Unsplash photo: {"photo", "name", "username"}
 
 
 class TripClosure(BaseModel):

@@ -113,12 +113,23 @@ struct MainTabs: View {
                 .environment(router).environment(store)
                 .tint(Theme.accent)
         }
-        .task(id: pendingJoin) {
-            guard !pendingJoin.isEmpty else { return }
-            let token = pendingJoin
-            pendingJoin = ""
-            await TripInvite.join(token, store: store, router: router)
-        }
+        .modifier(InviteCue(before: {
+            searching = false
+            adding = false
+            router.showProfile = false
+            router.addRequest = nil
+            router.bookingRequest = nil
+            store.reviewJob = nil
+            store.paywall = nil
+        }, sheet: { invite, close in
+            InviteSheet(token: invite.token, signedIn: true, onClose: close, onJoined: { trip in
+                router.home = [.trip(id: trip.id)]
+                router.tab = .home
+                store.show("You're planning \(trip.name) together")
+            })
+            .environment(store)
+            .tint(Theme.accent)
+        }))
         .task {
             Purchases.shared.start(store: store)
             await store.refresh()  // the saved copy shows meanwhile
@@ -142,6 +153,7 @@ struct MainTabs: View {
             }
         }
         .onOpenURL { url in
+            if let token = TripInvite.token(in: url) { pendingJoin = token; return }
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             if url.host == "upgrade" {
                 // From the share sheet when the month's free video saves are used up

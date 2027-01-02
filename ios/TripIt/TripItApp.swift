@@ -62,11 +62,13 @@ struct RootView: View {
         .environment(\.arrived, arrived)
         // The welcome screen sits on dark scenery, so it (and its sign-in sheet) is always dark.
         .preferredColorScheme(session.phase == .signedOut ? .dark : appearance.scheme)
-        // An invite link opened in the app (traveledit://join?token=…): joined once you're signed in.
+        // An invite link (https://…/join/… or traveledit://join?token=…). Kept until it's answered, through signing in too;
+        // the welcome screen and the tabs each show it.
         .onOpenURL { url in
-            guard url.scheme == "traveledit", url.host == "join",
-                  let token = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "token" })?.value else { return }
-            pendingJoin = token
+            if let token = TripInvite.token(in: url) { pendingJoin = token }
+        }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            if let token = activity.webpageURL.flatMap(TripInvite.token(in:)) { pendingJoin = token }
         }
         .task { await session.restore() }
         .onReceive(NotificationCenter.default.publisher(for: API.signedOut)) { _ in

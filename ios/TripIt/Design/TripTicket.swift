@@ -167,6 +167,7 @@ struct BoardingPass: View {
     var tone = PassTone.all[0]
     var fold: PassFold?
     var edged = false  // a gold hairline, for a pass on a page of its own colour
+    var invite: String?  // on an invite, the stub says this ("12 places saved") instead of the flight
     let onOpen: () -> Void
 
     static let height: CGFloat = 214
@@ -298,7 +299,14 @@ struct BoardingPass: View {
     private var stub: some View {
         let ink = Color(hex: 0x19110B)
         return HStack(spacing: 12) {
-            if let first = info.legs.first {
+            if let invite {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("PLACES").font(Theme.text(.caption2, weight: .semibold)).kerning(1.6).opacity(0.55)
+                    Text(invite).font(Theme.text(.footnote, weight: .semibold)).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Barcode(seed: info.name).frame(width: 88, height: 25)
+            } else if let first = info.legs.first {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("DEPARTS").font(Theme.text(.caption2, weight: .semibold)).kerning(1.6).opacity(0.55)
                     Text([first.startDay.flatMap(Fmt.day).map { $0.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) },

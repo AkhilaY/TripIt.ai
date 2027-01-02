@@ -28,6 +28,13 @@ enum Links {
         else { UIApplication.shared.open(url) }
     }
 
+    /// No sheet, menu or dialog is open over the app, so a new sheet can come up.
+    static var nothingPresented: Bool {
+        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
+        guard let root = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController else { return false }
+        return root.presentedViewController == nil
+    }
+
     static func topViewController() -> UIViewController? {
         let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
         var top = scene?.windows.first { $0.isKeyWindow }?.rootViewController

@@ -222,6 +222,18 @@ struct InviteLink: Codable {
     var path: String
 }
 
+/// What an invite shows before joining (also before signing in): whose trip, where and when.
+struct JoinPreview: Decodable {
+    var tripName: String
+    var city: String
+    var country: String?
+    var startDate: String?
+    var dayCount: Int
+    var ownerName: String
+    var placeCount: Int?
+    var photo: ScenePhoto?
+}
+
 struct TripDetail: Codable, Identifiable, Hashable {
     var id: String
     var name: String

@@ -107,6 +107,8 @@ jobs:
           BACKUP_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
           SUPPORT_EMAIL: ${{ secrets.SUPPORT_EMAIL }}
           UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+          # Once the app is on sale: the digits in its apps.apple.com address (a repository variable, not a secret).
+          APP_STORE_ID: ${{ vars.APP_STORE_ID }}
         run: |
           {
             printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_API_KEY"
@@ -140,6 +142,7 @@ jobs:
             [ -z "$SUPPORT_EMAIL" ] || printf 'SUPPORT_EMAIL=%s\n' "$SUPPORT_EMAIL"
             # City photos for the app (unsplash.com/developers).
             [ -z "$UNSPLASH_ACCESS_KEY" ] || printf 'UNSPLASH_ACCESS_KEY=%s\n' "$UNSPLASH_ACCESS_KEY"
+            [ -z "$APP_STORE_ID" ] || printf 'APP_STORE_ID=%s\n' "$APP_STORE_ID"
           } | flyctl secrets import --stage --app "$APP"
 
       - name: Deploy

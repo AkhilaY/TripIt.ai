@@ -1,0 +1,31 @@
+/* The shared-trip page (/s/…), in the iPhone app's look: white, Albert Sans, espresso ink. Loaded after styles.css. */
+@font-face { font-family: Albert; src: url(/fonts/AlbertSans-Regular.ttf); font-weight: 400; font-display: swap; }
+@font-face { font-family: Albert; src: url(/fonts/AlbertSans-Medium.ttf); font-weight: 500; font-display: swap; }
+@font-face { font-family: Albert; src: url(/fonts/AlbertSans-SemiBold.ttf); font-weight: 600; font-display: swap; }
+html:has(body.shared) { background: #fff; color-scheme: light; }
+body.shared {
+  --font: Albert, -apple-system, system-ui, sans-serif; --serif: var(--font);
+  --bg: #fff; --cell: #fff; --label: #19110B; --secondary: #6F6A66; --tertiary: #A8A29C; --accent: #19110B; --accent-ink: #fff;
+  --accent-soft: #F4F3F1; --link: #19110B; --gold: #6F6A66; --sep: #E6E3DF; --fill: #F4F3F1; --fill-strong: #ECEAE7; --thumb: #F4F3F1; --border: #E6E3DF;
+  --c-food: #19110B; --c-cafe: #19110B; --c-dessert: #19110B; --c-drinks: #19110B; --c-nightlife: #19110B; --c-attraction: #19110B;
+  --c-activity: #19110B; --c-nature: #19110B; --c-shopping: #19110B; --c-stay: #19110B; --c-other: #19110B;
+  --c-green: #19110B; --c-red: #19110B; --c-blue: #19110B; --c-indigo: #19110B; --c-gray: #19110B;
+  background: #fff; color: var(--label); font-family: var(--font); letter-spacing: 0; color-scheme: light;
+}
+body.shared::before { display: none; }
+body.shared .shero { background: linear-gradient(150deg, #3A281E, #1D130D); }
+body.shared .shero h1 { font-size: 36px; font-weight: 600; line-height: 1.1; letter-spacing: 0; overflow-wrap: anywhere; }
+body.shared .shero .meta { font-size: 15px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+body.shared .shero .pill { background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 0; font-size: 12px; letter-spacing: 0.24em; }
+body.shared .shero .pill svg { display: none; }
+body.shared .section-title { font-size: 21px; font-weight: 600; }
+body.shared .section-title .count { font-size: 15px; font-weight: 400; letter-spacing: 0; }
+body.shared .dayhead .d { font-size: 21px; font-weight: 600; }
+body.shared .dayhead .date { font-weight: 500; letter-spacing: 0.1em; }
+body.shared .qbtn { background: #F4F3F1; border: 0; box-shadow: none; font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+body.shared .group { box-shadow: none; border: 0; border-radius: 0; background: none; }
+body.shared .group:has(.map) { border-radius: 20px; }
+body.shared .srow { display: block; padding: 0; }
+body.shared .srow .row .t { font-weight: 500; }
+body.shared .sbtns .btn { font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+body.shared .dayhead .dt:empty { display: none; }

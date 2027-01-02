@@ -3308,6 +3308,10 @@ def test_planning_a_trip_together(client):
     assert client.post(f"/v1/trips/{trip_id}/invite", headers=owner).json() == link  # the same link each time
     preview = client.get(f"/v1/join/{link['token']}").json()  # anyone with the link, before signing in
     assert preview["owner_name"] == "Akhila" and preview["people"] == 1 and preview["city"]
+    assert preview["place_count"] == 3 and "photo" in preview
+    page = client.get(link["path"])  # the invite in a browser: no old web app, and a way into the app
+    assert page.status_code == 200 and "Akhila invited you to plan" in page.text and "a@x.com" not in page.text
+    assert f"traveledit://join?token={link['token']}" in page.text and "{{" not in page.text
     joined = client.post(f"/v1/join/{link['token']}", headers=b).json()
     assert joined["id"] == trip_id and joined["role"] == "editor"
 
@@ -3335,6 +3339,32 @@ def test_planning_a_trip_together(client):
     client.delete(f"/v1/trips/{trip_id}/invite", headers=owner)
     assert client.post(f"/v1/join/{link['token']}", headers=b).status_code == 404
     assert client.get(f"/v1/join/{link['token']}").status_code == 404
+    gone = client.get(link["path"])
+    assert gone.status_code == 404 and "expired" in gone.text and "traveledit://" not in gone.text
+
+
+def test_invite_links_open_the_app(client):
+    from app.config import get_settings
+    from app.main import app
+    path = "/.well-known/apple-app-site-association"
+    original = app.dependency_overrides[get_settings]
+    base = original()
+    try:
+        app.dependency_overrides[get_settings] = lambda: base.model_copy(
+            update={"apns_team_id": "TEAM123456", "apple_client_ids": "com.example.app", "app_store_id": "123456789"})
+        r = client.get(path, follow_redirects=False)
+        assert r.status_code == 200 and r.headers["content-type"].startswith("application/json")
+        detail = r.json()["applinks"]["details"][0]
+        assert detail["appIDs"] == ["TEAM123456.com.example.app"] and detail["components"][0]["/"] == "/join/*"
+        trip = client.post("/v1/trips", json={"name": "<b>Us</b> {{body}}", "city": "Lisbon", "days": 5}, headers=H).json()
+        client.patch(f"/v1/trips/{trip['id']}", json={"name": "<b>Us</b> {{body}}"}, headers=H)
+        page = client.get(client.post(f"/v1/trips/{trip['id']}/invite", headers=H).json()["path"]).text
+        assert "<b>Us" not in page and page.count("DESTINATION") == 1 and "https://apps.apple.com/app/id123456789" in page
+        app.dependency_overrides[get_settings] = lambda: base.model_copy(
+            update={"apns_team_id": "", "apple_team_id": "", "apple_client_ids": "", "apns_topic": ""})
+        assert client.get(path).status_code == 404
+    finally:
+        app.dependency_overrides[get_settings] = original
 
 
 def test_open_signup_and_sign_in_with_apple(client):

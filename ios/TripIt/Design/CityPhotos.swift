@@ -37,6 +37,12 @@ final class CityPhotoBook {
         return ScenePhotos.cities[key] ?? WorldScenes.exact(city)?.photo ?? found[key]
     }
 
+    /// A photo that came with something else (an invite, which can be read before signing in).
+    func keep(_ photo: ScenePhoto, for city: String) {
+        guard self.photo(for: city) == nil else { return }
+        found[Self.key(city)] = photo
+    }
+
     /// Asks the server for a photo of a city that has none yet (once per run; a city with no good photo is left).
     func load(city: String, country: String = "") async {
         let key = Self.key(city)

@@ -119,7 +119,8 @@ private struct HeaderFold: ViewModifier {
     func body(content: Content) -> some View {
         let y = folded ? TripHero.block : hero.offset
         content
-            .frame(width: width, height: TripHero.block + inset - y + (strip ? 0 : 40), alignment: .top)
+            // Once the strip in front has taken over, nothing extra: it would show through the gaps between sections.
+            .frame(width: width, height: TripHero.block + inset - y + (strip || y >= TripHero.block * 0.7 ? 0 : 40), alignment: .top)
             .clipped()
             .opacity(strip && y < TripHero.block * 0.7 ? 0 : 1)
     }

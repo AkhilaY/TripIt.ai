@@ -166,7 +166,6 @@ struct BoardingPass: View {
     let info: TicketInfo
     var tone = PassTone.all[0]
     var fold: PassFold?
-    var edged = false  // a gold hairline, for a pass on a page of its own colour
     var invite: String?  // on an invite, the stub says this ("12 places saved") instead of the flight
     let onOpen: () -> Void
 
@@ -193,7 +192,7 @@ struct BoardingPass: View {
             name(size: 20, ink: ink)
                 .padding(.leading, 16).padding(.trailing, 84).padding(.top, 14)
                 .modifier(PassLayer(fold: fold, y: -1, scale: 0.9, fades: 0.8...0.95))
-            days(ink)
+            PassDays(days: info.daysToGo, ink: ink)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.trailing, 16).padding(.top, 14)
                 .modifier(PassLayer(fold: fold, fades: 0...0.33))
@@ -211,7 +210,7 @@ struct BoardingPass: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)  // a fixed-size ticket: larger text would be cut off
-        .modifier(PassCard(fold: fold, edge: edged ? tone.edge : nil, onOpen: onOpen))
+        .modifier(PassCard(fold: fold, onOpen: onOpen))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .task(id: info.photoCity) { await CityPhotoBook.shared.load(city: info.photoCity, country: info.photoCountry) }
@@ -235,18 +234,6 @@ struct BoardingPass: View {
             Text(info.when).font(Theme.text(.caption)).foregroundStyle(ink.small).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder private func days(_ ink: PassInk) -> some View {
-        if let days = info.daysToGo, days > 0 {
-            VStack(alignment: .trailing, spacing: 3) {
-                Text("IN").font(Theme.text(.caption2, weight: .semibold)).kerning(1.6).foregroundStyle(ink.accent)
-                CountdownBoard(days: days, size: 18, tile: ink.tile, digits: ink.digits)
-            }
-        } else if info.daysToGo != nil {
-            Text("ON NOW").font(Theme.text(.caption2, weight: .semibold)).kerning(1.6).foregroundStyle(ink.digits)
-                .padding(.horizontal, 9).padding(.vertical, 5).background(ink.tile, in: Capsule())
-        }
     }
 
     @ViewBuilder private func route(_ ink: PassInk) -> some View {
@@ -309,8 +296,7 @@ struct BoardingPass: View {
             } else if let first = info.legs.first {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("DEPARTS").font(Theme.text(.caption2, weight: .semibold)).kerning(1.6).opacity(0.55)
-                    Text([first.startDay.flatMap(Fmt.day).map { $0.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) },
-                          first.startTime.map(Fmt.clock), first.title.isEmpty ? nil : first.title].compactMap { $0 }.joined(separator: " · "))
+                    Text(Self.departure(first))
                         .font(Theme.text(.footnote, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 8)
@@ -324,6 +310,12 @@ struct BoardingPass: View {
         .foregroundStyle(ink)
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// "Wed, May 5 · 6:40 PM · TP 210".
+    static func departure(_ flight: Booking) -> String {
+        [flight.startDay.flatMap(Fmt.day).map { $0.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) },
+         flight.startTime.map(Fmt.clock), flight.title.isEmpty ? nil : flight.title].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var dash: some View {
@@ -341,6 +333,25 @@ struct BoardingPass: View {
             p.move(to: CGPoint(x: 0, y: rect.midY))
             p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
             return p
+        }
+    }
+}
+
+/// The days to go on a pass, on a small board; "ON NOW" during the trip.
+struct PassDays: View {
+    let days: Int?
+    let ink: PassInk
+    var size: CGFloat = 18
+
+    var body: some View {
+        if let days, days > 0 {
+            VStack(alignment: .trailing, spacing: 3) {
+                Text("IN").font(Theme.text(.caption2, weight: .semibold)).kerning(1.6).foregroundStyle(ink.accent)
+                CountdownBoard(days: days, size: size, tile: ink.tile, digits: ink.digits)
+            }
+        } else if days != nil {
+            Text("ON NOW").font(Theme.text(.caption2, weight: .semibold)).kerning(1.6).foregroundStyle(ink.digits)
+                .padding(.horizontal, 9).padding(.vertical, 5).background(ink.tile, in: Capsule())
         }
     }
 }
@@ -367,7 +378,6 @@ private struct PassLayer: ViewModifier {
 /// to plain shapes behind it, which cost far less to draw than the shadow of the pass itself.
 private struct PassCard: ViewModifier {
     let fold: PassFold?
-    let edge: Color?
     let onOpen: () -> Void
 
     func body(content: Content) -> some View {
@@ -376,7 +386,6 @@ private struct PassCard: ViewModifier {
         content
             .frame(height: BoardingPass.height - (BoardingPass.height - BoardingPass.slim) * k, alignment: .top)
             .clipShape(shape)
-            .overlay { if let edge { shape.strokeBorder(edge, lineWidth: 1) } }
             .background {
                 ZStack {
                     shape.fill(Color(hex: 0x19110B)).padding(2).shadow(color: .black.opacity(0.14), radius: 1.5, y: 1)
@@ -392,6 +401,7 @@ private struct PassCard: ViewModifier {
 /// A decorative barcode, the same for the same trip.
 struct Barcode: View {
     let seed: String
+    var color = Color.black
 
     var body: some View {
         Canvas { ctx, size in
@@ -400,7 +410,7 @@ struct Barcode: View {
             while x < size.width {
                 n = (n &* 1103515245 &+ 12345) & 0x7FFFFFFF
                 let w = CGFloat(1 + n % 3)
-                ctx.fill(Path(CGRect(x: x, y: 0, width: w, height: size.height)), with: .color(.black))
+                ctx.fill(Path(CGRect(x: x, y: 0, width: w, height: size.height)), with: .color(color))
                 x += w + CGFloat(1 + (n >> 3) % 2)
             }
         }

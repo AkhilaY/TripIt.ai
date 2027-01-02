@@ -104,7 +104,7 @@ struct HomeView: View {
         }
     }
 
-    /// The trip you're on or the next one, as a boarding pass; with none, an invitation to plan one.
+    /// The trip you're on or the next one, as a boarding pass; with none, a departures board of the cities you've saved most.
     @ViewBuilder private var pass: some View {
         let trips = store.passTrips
         let tones = PassTone.tones(for: trips.map(\.name))
@@ -144,15 +144,16 @@ struct HomeView: View {
                 min(1, max(0, (-8 - geo.frame(in: .named(StickyPage.name)).minY) / 112))
             } action: { fold.set(reduceMotion ? 0 : $0) }
         } else if !store.saved.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("WHERE TO NEXT?").font(Theme.text(.caption2, weight: .medium)).kerning(2).foregroundStyle(Theme.secondary)
-                Text("Turn your saves into a trip.").font(Theme.serif(22)).foregroundStyle(Theme.label)
-                Button { sheet = .newTrip([], nil) } label: { Text("Plan a trip") }
-                    .buttonStyle(PrimaryButtonStyle(compact: true)).fixedSize().padding(.top, 8)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Where to next?").font(Theme.serif(25)).foregroundStyle(Theme.label)
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(height: StickyPage.title)
+                DeparturesBoard(cities: Array(store.cityGroups().prefix(3)), onCity: { city in
+                    // A trip there without dates has no pass on Home yet: open it rather than start another.
+                    if let trip = store.realTrips.first(where: { $0.startDate == nil && $0.cities.contains { Store.cityKey($0) == city.id } }) { router.push(.trip(id: trip.id)) }
+                    else { sheet = .newTrip(city.places.map(\.id), nil) }
+                }, onNew: { sheet = .newTrip([], nil) })
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
     }
 

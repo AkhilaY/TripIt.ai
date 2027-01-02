@@ -57,8 +57,10 @@ struct TripView: View {
         let hasPhoto = CityPhotoBook.shared.photo(for: info.photoCity) != nil
         let side: CGFloat = mode == "plan" && trip.dayCount > 0 ? 122 : 68  // Edit and the menu, or only the menu
         let top = AnyView(VStack(spacing: 0) {
-            TripHeaderSpace(info: info, hero: hero,
-                            addFlight: !hasPhoto && info.legs.isEmpty ? { router.push(.bookings(tripId: trip.id)) } : nil)
+            TripHeaderSpace(info: info, hero: hero, block: TripHero.block(photo: hasPhoto, flight: !info.legs.isEmpty))
+            if !hasPhoto, !trip.isLocal {
+                PassStub(info: info) { router.push(.bookings(tripId: trip.id)) }.background(Theme.background)
+            }
             VStack(spacing: 12) {
                 if trip.id == store.sampleTripId { SampleBanner { Task { await store.removeSample(); dismiss() } } }
                 TripSuggestions(trip: trip)

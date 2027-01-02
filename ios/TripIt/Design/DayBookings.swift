@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A trip day's bookings, worked out for the plan: the stay you're in that night, and the timed ones (flights,
-/// tables, tours) with where each falls among the day's stops.
+/// A trip day's bookings, worked out for the plan: the stay you're in that night, and the timed ones (flights, tables,
+/// tours, checking in and out) with where each falls among the day's stops.
 struct DayBookings {
     enum Mode: Equatable { case checkIn, night(Int, Int), checkOut, departs, lands, at }
 
@@ -38,6 +38,24 @@ struct DayBookings {
                 timed.append(Item(booking: b, mode: .lands, minutes: Self.minutes(b.endTime)))  // an overnight flight lands today
             }
         }
+        // Checking in and out go at their time among the day's stops, and checking in never before you've arrived.
+        // One with neither a time nor a journey to follow stays at the top.
+        let arrival = timed.compactMap { item -> Int? in
+            let b = item.booking
+            guard item.mode == .lands || item.mode == .departs else { return nil }
+            return item.mode == .departs && b.endDay == b.startDay ? Self.minutes(b.endTime) ?? item.minutes : item.minutes
+        }.max()
+        var untimed: [Item] = []
+        for stay in stays {
+            var at: Int?
+            switch stay.mode {
+            case .checkIn: at = [Self.minutes(stay.booking.startTime), arrival.map { $0 + 1 }].compactMap { $0 }.max()
+            case .checkOut: at = Self.minutes(stay.booking.endTime)
+            default: break
+            }
+            if let at { timed.append(Item(booking: stay.booking, mode: stay.mode, minutes: at)) } else { untimed.append(stay) }
+        }
+        stays = untimed
         // Check-out before check-in on a day you change hotels.
         stays.sort { ($0.mode == .checkOut ? 0 : 1) < ($1.mode == .checkOut ? 0 : 1) }
         timed.sort { ($0.minutes ?? -1) < ($1.minutes ?? -1) }
@@ -60,16 +78,20 @@ struct DayBookings {
     /// Stop index → the bookings that go just above it (index == count: after the last stop).
     func slots(for stops: [Place]) -> [Int: [Item]] {
         var out: [Int: [Item]] = [:]
+        var travelled = 0  // where the day's last journey so far went: checking in comes after it
         for item in timed {
             var index = stops.count
-            if let m = item.minutes, item.mode == .lands || (isFirstDay && item.mode == .departs) {
-                // Getting there comes before everything not timed earlier, stops without a time included.
+            let getsThere = item.mode == .lands || (isFirstDay && item.mode == .departs)
+            if let m = item.minutes, getsThere || item.mode == .checkIn || item.mode == .checkOut {
+                // Getting there, and the hotel, come before everything not timed earlier, stops without a time included.
                 index = stops.lastIndex(where: { (Self.minutes(for: $0) ?? Int.max) <= m }).map { $0 + 1 } ?? 0
+                if item.mode == .checkIn { index = max(index, travelled) }
             } else if let m = item.minutes {
                 if let i = stops.firstIndex(where: { (Self.minutes(for: $0) ?? -1) > m }) { index = i }
             } else {
                 index = 0
             }
+            if item.mode == .lands || item.mode == .departs { travelled = max(travelled, index) }
             out[index, default: []].append(item)
         }
         return out

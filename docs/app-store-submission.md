@@ -79,8 +79,8 @@ These match the app's privacy manifest.
 
 ## 4. App Review information
 
-- **Sign-in required:** Yes. Demo account: [email] / [password]. Create it with email sign-up and
-  leave it on the free plan with saves to spare: the reviewer has to be able to find and buy Plus.
+- **Sign-in required:** Yes. Demo account: [email] / [password]. Turn Plus on for it at `/app` on the website
+  (Profile › People › Give Plus), so the reviewer can use import and export even if a purchase fails.
 - **Notes for the reviewer** (4,000 characters max):
 
 ```
@@ -88,7 +88,7 @@ WHAT IT DOES
 The Travel Edit turns travel posts into saved places and trip plans. Share a TikTok, Instagram or YouTube post, a screenshot or a map link, and the places in it are found, put on a map and filed by city. The attached video shows the whole app.
 
 SIGN IN
-Use the demo account above. No email code is needed. It already has two trips (London and Paris), saved places, bookings and events.
+Use the demo account above. No email code is needed. It already has two trips (London and Paris), saved places, bookings and events. We turned Plus on for it, so every feature is unlocked without a purchase. To see the Plus screen with prices, make a new free account.
 
 HOW TO TRY IT
 1. Save a post: tap the white + next to the search bar and paste this public link: [PUBLIC POST LINK]. Or tap Share in Instagram or TikTok and choose Travel Edit (it may be under More).

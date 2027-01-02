@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>The Travel Edit</title>
+  <meta name="description" content="Share a travel post and every place in it is saved, mapped and ready to plan.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="The Travel Edit">
+  <meta property="og:description" content="Your feed, edited into journeys.">
+  <meta property="og:image" content="{{origin}}/icons/icon-512.png">
+  <meta name="theme-color" content="#ffffff">
+  {{banner}}
+  <script>
+    // Links from when the web app was here: /#/trip/… now opens at /app.
+    if (/^#\//.test(location.hash)) location.replace('/app' + location.hash);
+  </script>
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="/icons/favicon.png">
+  <style>
+    @font-face{font-family:Albert;src:url(/fonts/AlbertSans-Regular.ttf);font-weight:400;font-display:swap}
+    @font-face{font-family:Albert;src:url(/fonts/AlbertSans-Medium.ttf);font-weight:500;font-display:swap}
+    @font-face{font-family:Albert;src:url(/fonts/AlbertSans-SemiBold.ttf);font-weight:600;font-display:swap}
+    *{box-sizing:border-box}
+    body{margin:0;background:#fff;color:#19110B;font:400 18px/1.5 Albert,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+    .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+    header.wrap{display:flex;align-items:center;justify-content:center;padding-top:max(28px,env(safe-area-inset-top))}
+    .mark{font-weight:600;font-size:14px;letter-spacing:.26em;margin-right:-.26em}
+    .hero{text-align:center;padding:72px 0 40px}
+    .icon{width:88px;height:88px;border-radius:20px;border:1px solid #ECEAE7;display:block;margin:0 auto 32px}
+    h1{font-weight:600;font-size:clamp(34px,7vw,68px);line-height:1.06;letter-spacing:-.015em;margin:0;text-wrap:balance}
+    .lead{color:#6F6A66;font-size:clamp(18px,2.2vw,21px);margin:20px auto 32px;max-width:30em;text-wrap:balance}
+    .btn{display:inline-flex;align-items:center;justify-content:center;height:56px;padding:0 32px;border-radius:28px;font-weight:600;color:#fff;background:#19110B;text-decoration:none}
+    .soon{color:#19110B;background:#F4F2EF}
+    .phone{display:block;width:100%;max-width:340px;height:auto;margin:0 auto}
+    .trio{display:grid;grid-template-columns:1fr 1.16fr 1fr;align-items:center;max-width:980px;margin:48px auto 0}
+    section.row{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;padding:56px 0}
+    section.row:nth-child(even) .text{order:2}
+    .text{max-width:400px;margin:0 auto}
+    h2{font-weight:600;font-size:clamp(30px,4vw,42px);line-height:1.12;letter-spacing:-.01em;margin:0 0 14px;text-wrap:balance}
+    .text p{color:#6F6A66;margin:0}
+    .end{text-align:center;padding:72px 0 88px}
+    .end h2{margin-bottom:28px}
+    footer.wrap{border-top:1px solid #ECEAE7;padding:28px 24px max(36px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:center;font-size:15px;color:#6F6A66}
+    footer a{color:inherit;text-decoration:none} footer a:hover{color:#19110B}
+    a:focus-visible{outline:2px solid #19110B;outline-offset:3px}
+    @media (max-width:760px){
+      .hero{padding:48px 0 16px}
+      .trio{display:block;margin-top:32px}.trio .side{display:none}
+      .phone{max-width:300px}
+      section.row{grid-template-columns:1fr;gap:20px;padding:36px 0;text-align:center}
+      section.row:nth-child(even) .text{order:0}
+      .end{padding:48px 0 64px}
+    }
+  </style>
+</head>
+<body>
+  <header class="wrap"><div class="mark">THE TRAVEL EDIT</div></header>
+  <main class="wrap">
+    <div class="hero">
+      <img class="icon" src="/icons/icon-192.png" alt="" width="88" height="88">
+      <h1>Your feed,<br>edited into journeys.</h1>
+      <p class="lead">Share a travel post. Every place in it is saved, mapped and ready to plan.</p>
+      {{get}}
+      <div class="trio">
+        <img class="phone side" src="/home/library.webp" width="640" height="1274" alt="Saved places filed by city">
+        <img class="phone" src="/home/home.webp" width="640" height="1274" alt="The next trip on the home screen">
+        <img class="phone side" src="/home/events.webp" width="640" height="1274" alt="Saved events on a calendar">
+      </div>
+    </div>
+    <div>
+      <section class="row"><div class="text"><h2>Save it from a post</h2><p>TikTok, Instagram, YouTube or a screenshot. The places find themselves.</p></div>
+        <img class="phone" loading="lazy" src="/home/found.webp" width="640" height="1274" alt="Six cafés found in one post"></section>
+      <section class="row"><div class="text"><h2>Days that actually work</h2><p>Your flights, your hotel and your saves, in the right order.</p></div>
+        <img class="phone" loading="lazy" src="/home/plan.webp" width="640" height="1274" alt="A day plan with a flight, lunch and hotel check-in"></section>
+      <section class="row"><div class="text"><h2>Never miss the pop-up</h2><p>Events you spot go on your calendar, with a reminder before they end.</p></div>
+        <img class="phone" loading="lazy" src="/home/events.webp" width="640" height="1274" alt="Saved events on a calendar"></section>
+    </div>
+    <div class="end"><h2>Saved. Edited. Booked.</h2>{{get}}</div>
+  </main>
+  <footer class="wrap"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a></footer>
+</body>
+</html>

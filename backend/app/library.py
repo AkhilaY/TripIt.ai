@@ -49,6 +49,15 @@ def _city_days(route, days: int):
         return found or list(range(1, days + 1))
     return allowed
 
+
+def event_dates(e: ExtractedPlace, posted_on: Optional[date]) -> tuple[Optional[date], Optional[date]]:
+    """An event's first and last day. "Till Thurs 31 Dec" names only the last one: it's on from the day it was posted."""
+    start, end = e.event_date, e.event_end_date
+    if end and not start:
+        start = min(posted_on or date.today(), end)
+    return start, end if start and end and end > start else None
+
+
 class Library:
     def __init__(self, db: Database, geocoder: Geocoder, photos: Optional[PhotoStore] = None):
         self.db = db
@@ -74,12 +83,13 @@ class Library:
             country = extracted.country.strip() or (result.destination_country or "")
             existing = self.db.find_saved(extracted.name, city)
             if existing:
-                self._merge(existing, extracted)
+                self._merge(existing, extracted, reel_meta.posted_on)
                 self.db.add_mention(existing.id, reel.id)
                 self._add_reel_photos(existing.id, extracted.image_labels, images, photo_attribution)
                 continue
 
             progress(f"Pinning places on the map ({index}/{len(result.places)})")
+            starts, ends = event_dates(extracted, reel_meta.posted_on)
             place = self.db.add_place(
                 reel_id=reel.id,
                 name=extracted.name,
@@ -93,9 +103,9 @@ class Library:
                 address=extracted.address,
                 city=city,
                 country=country,
-                event_date=extracted.event_date,
-                event_end_date=extracted.event_end_date if extracted.event_date and extracted.event_end_date and extracted.event_end_date > extracted.event_date else None,
-                start_time=extracted.event_time if extracted.event_date else None,
+                event_date=starts,
+                event_end_date=ends,
+                start_time=extracted.event_time if starts else None,
                 venue=" ".join((extracted.venue or "").split())[:200] or None,
             )
             self._add_reel_photos(place.id, extracted.image_labels, images, photo_attribution)
@@ -273,7 +283,7 @@ class Library:
             updated += 1
         return updated
 
-    def _merge(self, place: Place, extracted: ExtractedPlace) -> None:
+    def _merge(self, place: Place, extracted: ExtractedPlace, posted_on: Optional[date] = None) -> None:
         items = place.recommended_items + [i for i in extracted.recommended_items if i not in place.recommended_items]
         summary = place.summary
         if extracted.description and extracted.description not in summary:
@@ -285,6 +295,9 @@ class Library:
             tips=place.tips or extracted.tips,
             price_hint=place.price_hint or extracted.price_hint,
         )
+        starts, ends = event_dates(extracted, posted_on)
+        if place.category.value == "event" and not place.event_date and starts:  # never over a date you set
+            self.db.update_place(place.id, event_date=starts, event_end_date=ends, start_time=place.start_time or extracted.event_time)
 
     # ---------- Itineraries ----------
 

@@ -479,6 +479,10 @@ class Database:
             self._conn.execute("UPDATE places SET category = 'event' WHERE website LIKE '%ticketmaster.%' AND category IN ('nightlife', 'activity')")
             self._conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('migrated_event_category', 'true')")
         self._migrate_library()
+        # Readings kept from before "till 31 Dec" counted as a date: posts with events are read again, once.
+        if not self._conn.execute("SELECT 1 FROM settings WHERE key = 'event_end_dates'").fetchone():
+            self._conn.execute("DELETE FROM post_readings WHERE result LIKE '%\"category\":\"event\"%'")
+            self._conn.execute("INSERT INTO settings (key, value) VALUES ('event_end_dates', '1')")
         # Places saved before mentions were tracked count their first reel.
         self._conn.execute(
             "INSERT OR IGNORE INTO place_mentions (place_id, reel_id) "

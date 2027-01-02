@@ -2675,6 +2675,52 @@ def test_reel_events_get_dates_and_land_on_the_calendar(client):
     assert client.get("/v1/calendar", headers=H).json()["undated"][0]["title"] == "Mystery Supper Club"
 
 
+def test_event_with_only_a_last_day(client):
+    """"Till Thurs 31 Dec": on from the day it was posted until then, never undated."""
+    from app.library import event_dates
+    from app.models import ExtractedPlace
+    till = lambda **dates: ExtractedPlace(**{**extracted("Morena x Blink Brow Bar collab"), "category": "event", **dates})
+    last, posted = date(2026, 12, 31), date(2026, 12, 28)
+    assert event_dates(till(event_end_date=last), posted) == (posted, last)
+    assert event_dates(till(event_end_date=last), date(2027, 1, 2)) == (last, None)  # posted after it ended
+    assert event_dates(till(event_date=last, event_end_date=last), posted) == (last, None)
+    assert event_dates(till(), posted) == (None, None)
+
+    def save(url, **dates):
+        client.messages.outputs[ExtractionResult] = ExtractionResult(
+            title="Pop-ups", destination_city="London", destination_country="UK", summary="Events", places=[till(**dates), {**extracted("Supper Club"), "category": "event", **dates}])
+        import_reel(client, url)
+        return {p["name"]: p for p in client.get("/v1/places", headers=H).json()}
+    far = date.today() + timedelta(days=5)
+    first = save("https://www.instagram.com/reel/one/")
+    assert first["Supper Club"]["event_date"] is None
+    client.patch(f"/v1/places/{first['Supper Club']['id']}", json={"event_date": "2027-01-02"}, headers=H)
+    # Saved again from a post that gives the last day: fills the missing date, leaves the one picked by hand.
+    again = save("https://www.instagram.com/reel/two/", event_end_date=far)
+    morena = again["Morena x Blink Brow Bar collab"]
+    assert morena["id"] == first["Morena x Blink Brow Bar collab"]["id"]
+    assert morena["event_date"] and morena["event_date"] <= date.today().isoformat() and morena["event_end_date"] == far.isoformat()
+    assert again["Supper Club"]["event_date"] == "2027-01-02" and again["Supper Club"]["event_end_date"] is None
+    # Moving the first day keeps the last one; the date sheet can still take it off.
+    url = f"/v1/places/{morena['id']}"
+    day = date.today().isoformat()
+    assert client.patch(url, json={"event_date": day}, headers=H).json()["event_end_date"] == far.isoformat()
+    assert client.patch(url, json={"event_date": day, "event_end_date": None}, headers=H).json()["event_end_date"] is None
+
+
+def test_old_event_readings_are_read_again_once(tmp_path):
+    from app.db import Database
+    db = Database(str(tmp_path / "t.db"))
+    db._exec("DELETE FROM settings WHERE key = 'event_end_dates'")
+    event = EXTRACTION.model_copy(update={"places": [EXTRACTION.places[0].model_copy(update={"category": "event"})]})
+    db.save_post_reading(["instagram:event"], "{}", event.model_dump_json())
+    db.save_post_reading(["instagram:pizza"], "{}", EXTRACTION.model_dump_json())
+    db = Database(str(tmp_path / "t.db"))
+    assert db.post_reading("instagram:event") is None and db.post_reading("instagram:pizza")
+    db.save_post_reading(["instagram:event"], "{}", event.model_dump_json())
+    assert Database(str(tmp_path / "t.db")).post_reading("instagram:event")
+
+
 def test_calendar_includes_bookings_stops_and_trips(client):
     tid = import_reel(client)["trip_id"]
     client.post(f"/v1/trips/{tid}/plan", json={"days": 2}, headers=H)

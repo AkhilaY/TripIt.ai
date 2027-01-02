@@ -98,6 +98,11 @@ final class EventSync {
             let evening = calendar.date(byAdding: .day, value: -1, to: day).flatMap { calendar.date(bySettingHour: 18, minute: 0, second: 0, of: $0) }
             await remind(center, "event-\(p.id)-eve", at: evening, title: "Tomorrow: \(p.name)",
                          body: (start.map { "At \($0.formatted(date: .omitted, time: .shortened))" } ?? "All day") + venue, placeId: p.id)
+            // One that runs for days, or had already started when it was saved: a nudge before it's over.
+            if let end = p.eventEndDate, end > date, let last = Fmt.day(end) {
+                let before = calendar.date(byAdding: .day, value: -1, to: last).flatMap { calendar.date(bySettingHour: 10, minute: 0, second: 0, of: $0) }
+                await remind(center, "event-\(p.id)-last", at: before, title: "Ends tomorrow: \(p.name)", body: "Last day \(Fmt.shortDay(end))\(venue)", placeId: p.id)
+            }
         }
     }
 
@@ -111,5 +116,16 @@ final class EventSync {
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         try? await center.add(UNNotificationRequest(identifier: id, content: content,
                                                     trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+    }
+}
+
+extension Place {
+    /// When an event is on: "Sat, Jan 9", "Jan 9 – 12", or "Until Thu, Dec 31" once it has started.
+    var eventWhen: String? {
+        guard let start = eventDate else { return nil }
+        guard let end = eventEndDate, end > start else { return Fmt.shortDay(start) }
+        if start <= Fmt.iso(Date()) { return "Until \(Fmt.shortDay(end))" }
+        guard let first = Fmt.day(start), let last = Fmt.day(end) else { return Fmt.shortDay(start) }
+        return Fmt.range(first, last)
     }
 }

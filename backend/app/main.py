@@ -2446,7 +2446,9 @@ async def update_place(place_id: str, body: PlaceUpdate, request: Request) -> Pl
     if body.clear_event_date:
         db.update_place(place_id, event_date=None, event_end_date=None)
     elif "event_date" in fields and body.event_date is not None:
-        end = body.event_end_date if body.event_end_date and body.event_end_date > body.event_date else None
+        # Moving the first day keeps the last one, unless that was sent too.
+        end = body.event_end_date if "event_end_date" in fields else place.event_end_date
+        end = end if end and end > body.event_date else None
         db.update_place(place_id, event_date=body.event_date, event_end_date=end)
     if body.clear_start_time:
         db.update_place(place_id, trip_id=scope, start_time=None)

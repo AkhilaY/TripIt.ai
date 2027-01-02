@@ -60,8 +60,8 @@ class ExtractedPlace(BaseModel):
         description="Where in the reel the place was identified."
     )
     confidence: Literal["high", "medium", "low"]
-    event_date: Optional[date] = Field(default=None, description="For an event: the date it happens (or starts), resolving words like 'this Saturday' from the post date. Null when no date is given or for a regular place.")
-    event_end_date: Optional[date] = Field(default=None, description="For a multi-day event (a pop-up running all week): the last day. Null otherwise.")
+    event_date: Optional[date] = Field(default=None, description="For an event: the date it happens (or starts), resolving words like 'this Saturday' from the post date. When only the last day is given ('till 31 Dec'), the post date. Null when no date is given or for a regular place.")
+    event_end_date: Optional[date] = Field(default=None, description="For a multi-day event (a pop-up running all week), or one with only a last day ('till 31 Dec'): the last day. Null otherwise.")
     event_time: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="For an event: its start time as 'HH:MM' (24 hour), or null.")
     venue: Optional[str] = Field(default=None, description="For an event: the venue or address where it happens, as you'd search for it on a map. Null otherwise.")
     image_labels: list[str] = Field(

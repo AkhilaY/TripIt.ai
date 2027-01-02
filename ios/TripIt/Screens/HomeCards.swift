@@ -64,9 +64,14 @@ struct NextUpCard: View {
         let horizon = BookingTime.addDays(today, 30)
         var items: [Item] = []
         for p in store.saved where Category(p.category) == .event {
-            guard let date = p.eventDate, date >= today, date <= horizon else { continue }
-            items.append(Item(key: date + (p.startTime.map { "T" + $0 } ?? ""), symbol: Category.event.symbol, color: Category.event.color,
-                              title: p.name, subtitle: [p.startTime.map(Fmt.clock), p.venue].compactMap { $0 }.joined(separator: " · "),
+            guard let start = p.eventDate else { continue }
+            // Already on (a pop-up that runs for weeks): its last day is what's coming up.
+            let onNow = start < today
+            let date = onNow ? p.eventEndDate ?? start : start
+            guard date >= today, date <= horizon else { continue }
+            let time = onNow ? nil : p.startTime
+            items.append(Item(key: date + (time.map { "T" + $0 } ?? ""), symbol: Category.event.symbol, color: Category.event.color,
+                              title: p.name, subtitle: [onNow ? "Last day" : time.map(Fmt.clock), p.venue].compactMap { $0 }.joined(separator: " · "),
                               route: .place(id: p.id, tripId: nil)))
         }
         for b in store.bookings {

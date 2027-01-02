@@ -265,7 +265,7 @@ struct PlaceRow: View {
     private var chipItems: [ChipItem] {
         var out: [ChipItem] = []
         if Category(place.category) == .event {
-            out.append(ChipItem(text: place.eventDate.map(Fmt.shortDay) ?? "Date TBC", symbol: "calendar", color: Theme.secondary))
+            out.append(ChipItem(text: place.eventWhen ?? "Date TBC", symbol: "calendar", color: Theme.secondary))
         }
         if place.suggested { out.append(ChipItem(text: "Suggested", symbol: "lightbulb", color: Theme.gold)) }
         if place.shownNeed == "required" {

@@ -248,7 +248,10 @@ struct SaveReviewSheet: View {
     private func subtitle(_ p: Place) -> String {
         var parts = [p.neighborhood, Category(p.category).label].compactMap { $0 }
         if let d = p.distance(from: location.current), d < 50_000 { parts.append(Fmt.distance(d)) }
-        if let trip, addToTrip, let route = stop(for: p.city, in: trip), let range = dayRange(route.1, trip) { parts.append(range) }
+        // An event's own dates, never the trip's.
+        if Category(p.category) == .event {
+            parts.append(p.eventWhen ?? "Date TBC")
+        } else if let trip, addToTrip, let route = stop(for: p.city, in: trip), let range = dayRange(route.1, trip) { parts.append(range) }
         return parts.joined(separator: " · ")
     }
 

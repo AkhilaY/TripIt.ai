@@ -40,6 +40,7 @@ struct RootView: View {
     static let pendingJoinKey = "pendingJoin"
 
     @State private var launching = true  // the departure-board opening, once per launch
+    @State private var arrived = false  // the board is lifting away, so the first screen comes in
 
     var body: some View {
         ZStack {
@@ -54,11 +55,11 @@ struct RootView: View {
             }
         }
             if launching {
-                LaunchBoard { withAnimation(.easeOut(duration: 0.3)) { launching = false } }
-                    .transition(.opacity)
+                LaunchBoard(onLift: { arrived = true }, onDone: { launching = false })
                     .zIndex(1)
             }
         }
+        .environment(\.arrived, arrived)
         // The welcome screen sits on dark scenery, so it (and its sign-in sheet) is always dark.
         .preferredColorScheme(session.phase == .signedOut ? .dark : appearance.scheme)
         // An invite link opened in the app (traveledit://join?token=…): joined once you're signed in.

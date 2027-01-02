@@ -12,9 +12,10 @@ struct ScenePhoto: Codable, Hashable {
         URL(string: "https://images.unsplash.com/\(photo)?w=\(width)&h=\(height)&fit=crop&crop=entropy&q=75&fm=jpg")
     }
 
-    /// Two sizes only (full screen, and cards), so each photo is downloaded at most twice and then kept on the phone.
+    /// Three sizes only (full screen, cards, and the wide boarding pass), each downloaded once and then kept on the phone.
     var large: URL? { url(width: 1080, height: 1920) }
     var card: URL? { url(width: 600, height: 720) }
+    var wide: URL? { url(width: 1080, height: 600) }
     var stale: Bool? = nil  // the server is still looking for a better one, so this one isn't kept
     var credit: String { "Photo: \(name) / Unsplash" }
 }

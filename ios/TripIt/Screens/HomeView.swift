@@ -21,14 +21,16 @@ struct HomeView: View {
                 band
                 sections
                     .padding(.horizontal, 20)
+                    .arrives(3)
             }
             .padding(.bottom, 40)
         }
         .background(Theme.background.ignoresSafeArea())
-        // The bar is the band's colour, so the stone runs up behind the clock.
-        .toolbarBackground(Self.ink, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
+        // No bar: it was empty, and covered the top of the page as it scrolled. The page goes only as far as the clock.
+        .toolbar(.hidden, for: .navigationBar)
+        .overlay(alignment: .top) {
+            Color.clear.frame(height: 1).background(Theme.background, ignoresSafeAreaEdges: .top)
+        }
         .refreshable { await store.refresh() }
         .task(id: store.upcomingTrips.first?.id) {
             guard let trip = store.upcomingTrips.first else { tripEdits = []; return }
@@ -62,15 +64,17 @@ struct HomeView: View {
                 Spacer()
                 ProfileButton()
             }
+            .arrives(0)
             Text(greeting).font(Theme.serif(30)).foregroundStyle(Theme.label)
                 .lineLimit(2).minimumScaleFactor(0.75)
                 .padding(.top, 4)
                 .accessibilityAddTraits(.isHeader)
+                .arrives(1)
             if store.loaded {
-                pass.padding(.top, 18)
+                pass.padding(.top, 18).arrives(2)
             }
         }
-        .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 24)
+        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
         // Reaches far above the band, so pulling down to refresh shows more ink rather than a pale gap.
         .background(Self.ink.padding(.top, -1000))
     }
@@ -100,6 +104,7 @@ struct HomeView: View {
     /// The trip you're on or the next one, as a boarding pass; with none, an invitation to plan one.
     @ViewBuilder private var pass: some View {
         let trips = (store.activeTrip.map { [$0.trip] } ?? []) + store.upcomingTrips.filter { $0.id != store.activeTrip?.trip.id }
+        let jewels = BoardingPass.jewels(for: trips.map(\.name))
         if !trips.isEmpty {
             HStack(alignment: .firstTextBaseline) {
                 Text("Your trips").font(Theme.serif(18)).foregroundStyle(Theme.label)
@@ -110,17 +115,16 @@ struct HomeView: View {
             // Every trip ahead, soonest first: swipe across them.
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 12) {
-                    ForEach(trips) { trip in
-                        let info = TicketInfo(name: trip.name, city: trip.city, startDate: trip.startDate, dayCount: trip.dayCount,
+                    ForEach(Array(trips.enumerated()), id: \.element.id) { i, trip in
+                        let info = TicketInfo(name: trip.name, city: trip.city, country: trip.country, startDate: trip.startDate, dayCount: trip.dayCount,
                                               stops: trip.stops, bookings: store.bookings.filter { $0.tripId == trip.id })
-                        BoardingPass(info: info) { router.push(.trip(id: trip.id)) }
+                        BoardingPass(info: info, jewel: jewels[i]) { router.push(.trip(id: trip.id)) }
                             .containerRelativeFrame(.horizontal) { width, _ in width - (trips.count > 1 ? 56 : 40) }
-                            .shadow(color: .black.opacity(0.12), radius: 14, y: 8)
                     }
                 }
                 .scrollTargetLayout()
                 .padding(.horizontal, 20)
-                .padding(.bottom, 16)  // room for the passes' shadow
+                .padding(.bottom, 24)  // room for the passes' shadow
             }
             .scrollClipDisabled()  // the shadow fades out instead of ending in a line
             .scrollTargetBehavior(.viewAligned)

@@ -120,11 +120,13 @@ final class EventSync {
 }
 
 extension Place {
-    /// When an event is on: "Sat, Jan 9", "Jan 9 – 12", or "Until Thu, Dec 31" once it has started.
+    /// When an event is on: "Sat, Jan 9", "Jan 9 – 12", or "Until Thu, Dec 31" once it has started, then "Ended Thu, Dec 31".
     var eventWhen: String? {
         guard let start = eventDate else { return nil }
         guard let end = eventEndDate, end > start else { return Fmt.shortDay(start) }
-        if start <= Fmt.iso(Date()) { return "Until \(Fmt.shortDay(end))" }
+        let today = Fmt.iso(Date())
+        if end < today { return "Ended \(Fmt.shortDay(end))" }
+        if start <= today { return "Until \(Fmt.shortDay(end))" }
         guard let first = Fmt.day(start), let last = Fmt.day(end) else { return Fmt.shortDay(start) }
         return Fmt.range(first, last)
     }

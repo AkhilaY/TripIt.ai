@@ -143,6 +143,9 @@ struct PlaceView: View {
             Text(p.name).font(Theme.serif(32)).foregroundStyle(Theme.label).fixedSize(horizontal: false, vertical: true)
             let loc = [p.neighborhood, p.city.isEmpty ? nil : p.city].compactMap { $0 }.joined(separator: ", ")
             if !loc.isEmpty { Text(loc).font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary) }
+            if category == .event, let when = p.eventWhen {
+                Text(when).font(Theme.text(.subheadline, weight: .semibold)).foregroundStyle(Theme.label)
+            }
             statusLine(p)
             if let resolved = p.resolvedName, resolved != p.name {
                 Text("On maps as \(resolved)").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary)

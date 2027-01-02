@@ -114,6 +114,7 @@ struct PlansView: View {
                     }
                     .padding(.horizontal, 20).padding(.bottom, 40)
                 }
+                .stickyPage()
                 .refreshable { await load() }
             }
         } else if let error {
@@ -210,26 +211,30 @@ struct PlansView: View {
         let date = Fmt.day(day) ?? Date()
         let trip = all.first { $0.kind == "trip" && ($0.date ?? "") <= day && ($0.endDate ?? $0.date ?? "") >= day }
         let dayNumber = trip?.date.map { BookingTime.days(from: $0, to: day) + 1 }
-        HStack(alignment: .firstTextBaseline) {
-            Text((day == today ? "Today · " : "") + date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                .font(Theme.text(.headline, weight: .medium)).foregroundStyle(Theme.label)
-            Spacer()
-            if let trip, let n = dayNumber {
-                Text("Day \(n) · \(trip.title)").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary).lineLimit(1)
+        StickySection {
+            HStack(alignment: .firstTextBaseline) {
+                Text((day == today ? "Today · " : "") + date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                    .font(Theme.text(.headline, weight: .medium)).foregroundStyle(Theme.label)
+                Spacer()
+                if let trip, let n = dayNumber {
+                    Text("Day \(n) · \(trip.title)").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary).lineLimit(1)
+                }
+            }
+            .padding(.vertical, 10)
+        } content: {
+            Divider().overlay(Theme.divider)
+            let stays = items.filter { $0.kind == "booking" && $0.category == "hotel" && ($0.endDate ?? "") > ($0.date ?? "") }
+            ForEach(stays) { stay in stayBand(stay, day: day) }
+            let stops = items.filter { $0.kind == "stop" }
+            let others = items.filter { !stays.contains($0) && $0.kind != "stop" }
+            ForEach(others) { item in row(item) }
+            ForEach(stops.prefix(4)) { item in row(item) }
+            if stops.count > 4, let tripId = stops.first?.tripId {
+                Button("\(stops.count - 4) more places this day") { router.push(.today(tripId: tripId, day: dayNumber)) }
+                    .font(Theme.text(.footnote)).foregroundStyle(Theme.link).padding(.leading, 56).padding(.vertical, 6)
             }
         }
-        .padding(.top, 24).padding(.bottom, 6)
-        Divider().overlay(Theme.divider)
-        let stays = items.filter { $0.kind == "booking" && $0.category == "hotel" && ($0.endDate ?? "") > ($0.date ?? "") }
-        ForEach(stays) { stay in stayBand(stay, day: day) }
-        let stops = items.filter { $0.kind == "stop" }
-        let others = items.filter { !stays.contains($0) && $0.kind != "stop" }
-        ForEach(others) { item in row(item) }
-        ForEach(stops.prefix(4)) { item in row(item) }
-        if stops.count > 4, let tripId = stops.first?.tripId {
-            Button("\(stops.count - 4) more places this day") { router.push(.today(tripId: tripId, day: dayNumber)) }
-                .font(Theme.text(.footnote)).foregroundStyle(Theme.link).padding(.leading, 56).padding(.vertical, 6)
-        }
+        .padding(.top, 14)
     }
 
     private func stayBand(_ stay: CalendarItem, day: String) -> some View {

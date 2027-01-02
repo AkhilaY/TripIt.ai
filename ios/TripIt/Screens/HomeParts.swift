@@ -38,9 +38,9 @@ struct CityWallet: View {
     var body: some View {
         let gap: CGFloat = fanned ? 232 : 56
         let height: CGFloat = 220 + gap * CGFloat(max(0, groups.count - 1))
-        VStack(alignment: .leading, spacing: 10) {
+        StickySection {
             HStack {
-                Text("Your cities").font(Theme.serif(25)).foregroundStyle(Theme.label)
+                ShrinkingTitle(text: "Your cities")
                 Spacer()
                 Button { withAnimation(.spring(duration: 0.5, bounce: 0.2)) { fanned.toggle() } } label: {
                     Image(systemName: "chevron.down").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.label)
@@ -49,6 +49,8 @@ struct CityWallet: View {
                 }
                 .accessibilityLabel(fanned ? "Stack the cities" : "Spread out the cities")
             }
+            .padding(.vertical, 6)
+        } content: {
             ZStack(alignment: .top) {
                 ForEach(Array(groups.enumerated()), id: \.element.id) { i, city in
                     // The menu goes on before the card is moved into the stack, so pressing and holding lifts the
@@ -61,6 +63,7 @@ struct CityWallet: View {
                         } preview: {
                             card(city).frame(width: 340)
                         }
+                        .reveals()
                         .offset(y: gap * CGFloat(i))
                 }
             }

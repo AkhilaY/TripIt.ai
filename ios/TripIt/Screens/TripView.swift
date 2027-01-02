@@ -13,6 +13,7 @@ struct TripView: View {
     @State private var confirmDelete = false
     @State private var editMode: EditMode = .inactive
     @State private var working: String?
+    @State private var hero = TripHero()
 
     var body: some View {
         Group {
@@ -49,31 +50,49 @@ struct TripView: View {
             ForEach(modes(trip), id: \.self) { Text($0.capitalized).tag($0) }
         }
         .pickerStyle(.segmented)
-        let top = AnyView(VStack(spacing: 12) {
-            if trip.id == store.sampleTripId { SampleBanner { Task { await store.removeSample(); dismiss() } } }
-            TripHeaderCard(trip: trip); TripSuggestions(trip: trip); picker
+        let info = TicketInfo(name: trip.name, city: trip.city, country: trip.country, startDate: trip.startDate, dayCount: trip.dayCount,
+                              stops: trip.stops, bookings: trip.bookings)
+        let onMap = mode == "map"
+        let docked = onMap || hero.docked
+        let top = AnyView(VStack(spacing: 0) {
+            TripHeroTitle(trip: trip, info: info, hero: hero)
+            VStack(spacing: 12) {
+                if trip.id == store.sampleTripId { SampleBanner { Task { await store.removeSample(); dismiss() } } }
+                TripSuggestions(trip: trip)
+                picker
+            }
+            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 10)
         })
         Group {
             switch mode {
-            case "plan": TripPlan(trip: trip, sheet: $sheet, librarySheet: $librarySheet, top: top)
+            case "plan": TripPlan(trip: trip, sheet: $sheet, librarySheet: $librarySheet, hero: hero, top: top)
                 .environment(\.editMode, $editMode)
             case "map":
                 VStack(spacing: 0) {
                     picker.padding(.horizontal, 16).padding(.vertical, 8)
                     TripMapView(trip: trip)
                 }
-            default: TripPlaces(trip: trip, librarySheet: $librarySheet, top: top)
+            default: TripPlaces(trip: trip, librarySheet: $librarySheet, hero: hero, top: top)
             }
         }
-        .navigationTitle(mode == "map" ? trip.name : "")
+        .background { if !onMap { TripHeroBackdrop(info: info, jewel: jewel(trip), hero: hero) } }
+        .navigationTitle(trip.name)
         .navigationBarTitleDisplayMode(.inline)
+        // Over the photo the bar is only a shade, with a white clock and buttons; then it's the page's white.
+        .toolbarBackground(docked ? AnyShapeStyle(Theme.background)
+                           : AnyShapeStyle(LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)), for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(docked ? nil : .dark, for: .navigationBar)
         .toolbar {
-            if mode == "plan" && trip.dayCount > 0 {
-                Button(editMode.isEditing ? "Done" : "Edit") {
-                    withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+            ToolbarItem(placement: .principal) { DockedTitle(text: trip.name, shown: docked) }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if mode == "plan" && trip.dayCount > 0 {
+                    Button(editMode.isEditing ? "Done" : "Edit") {
+                        withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+                    }
                 }
+                menu(trip)
             }
-            menu(trip)
         }
         .refreshable { await load() }
         .sheet(item: $sheet) { sheet in
@@ -95,7 +114,17 @@ struct TripView: View {
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
         }
-        .onChange(of: mode) { _, _ in editMode = .inactive }
+        .onChange(of: mode) { _, _ in
+            editMode = .inactive
+            hero.reset()
+        }
+    }
+
+    /// The same colour as the trip's boarding pass on Home.
+    private func jewel(_ trip: TripDetail) -> Int {
+        let passes = store.passTrips
+        let jewels = BoardingPass.jewels(for: passes.map(\.name))
+        return passes.firstIndex { $0.id == trip.id }.map { jewels[$0] } ?? BoardingPass.jewels(for: [trip.name])[0]
     }
 
     private func menu(_ trip: TripDetail) -> some View {

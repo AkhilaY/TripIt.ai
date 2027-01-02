@@ -25,6 +25,7 @@ struct HomeView: View {
             }
             .padding(.bottom, 40)
         }
+        .stickyPage()
         .background(Theme.background.ignoresSafeArea())
         // No bar: it was empty, and covered the top of the page as it scrolled. The page goes only as far as the clock.
         .toolbar(.hidden, for: .navigationBar)
@@ -71,7 +72,7 @@ struct HomeView: View {
                 .accessibilityAddTraits(.isHeader)
                 .arrives(1)
             if store.loaded {
-                pass.padding(.top, 18).arrives(2)
+                pass.padding(.top, 10).arrives(2)
             }
         }
         .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
@@ -96,40 +97,44 @@ struct HomeView: View {
             if let active = store.activeTrip {
                 TravelHome(trip: active.trip, day: active.day)
             }
-            wallet.padding(.top, 20)
-            if store.activeTrip == nil { yourCity.padding(.top, 28) }
+            wallet.padding(.top, 12)
+            if store.activeTrip == nil { yourCity.padding(.top, 20) }
         }
     }
 
     /// The trip you're on or the next one, as a boarding pass; with none, an invitation to plan one.
     @ViewBuilder private var pass: some View {
-        let trips = (store.activeTrip.map { [$0.trip] } ?? []) + store.upcomingTrips.filter { $0.id != store.activeTrip?.trip.id }
+        let trips = store.passTrips
         let jewels = BoardingPass.jewels(for: trips.map(\.name))
         if !trips.isEmpty {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Your trips").font(Theme.serif(18)).foregroundStyle(Theme.label)
-                Spacer()
-                if trips.count > 1 { Text("\(trips.count)").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary) }
-            }
-            .padding(.bottom, 10)
-            // Every trip ahead, soonest first: swipe across them.
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 12) {
-                    ForEach(Array(trips.enumerated()), id: \.element.id) { i, trip in
-                        let info = TicketInfo(name: trip.name, city: trip.city, country: trip.country, startDate: trip.startDate, dayCount: trip.dayCount,
-                                              stops: trip.stops, bookings: store.bookings.filter { $0.tripId == trip.id })
-                        BoardingPass(info: info, jewel: jewels[i]) { router.push(.trip(id: trip.id)) }
-                            .containerRelativeFrame(.horizontal) { width, _ in width - (trips.count > 1 ? 56 : 40) }
-                    }
+            StickySection {
+                HStack(alignment: .firstTextBaseline) {
+                    ShrinkingTitle(text: "Your trips")
+                    Spacer()
+                    if trips.count > 1 { Text("\(trips.count)").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary) }
                 }
-                .scrollTargetLayout()
-                .padding(.horizontal, 20)
-                .padding(.bottom, 24)  // room for the passes' shadow
+                .padding(.vertical, 8)
+            } content: {
+                // Every trip ahead, soonest first: swipe across them.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 12) {
+                        ForEach(Array(trips.enumerated()), id: \.element.id) { i, trip in
+                            let info = TicketInfo(name: trip.name, city: trip.city, country: trip.country, startDate: trip.startDate, dayCount: trip.dayCount,
+                                                  stops: trip.stops, bookings: store.bookings.filter { $0.tripId == trip.id })
+                            BoardingPass(info: info, jewel: jewels[i]) { router.push(.trip(id: trip.id)) }
+                                .containerRelativeFrame(.horizontal) { width, _ in width - (trips.count > 1 ? 56 : 40) }
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 24)  // room for the passes' shadow
+                }
+                .scrollClipDisabled()  // the shadow fades out instead of ending in a line
+                .scrollTargetBehavior(.viewAligned)
+                .padding(.horizontal, -20)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)  // a single pass leaves the swipe to the tabs
+                .sensoryFeedback(.selection, trigger: trips.count)
             }
-            .scrollClipDisabled()  // the shadow fades out instead of ending in a line
-            .scrollTargetBehavior(.viewAligned)
-            .padding(.horizontal, -20)
-            .sensoryFeedback(.selection, trigger: trips.count)
         } else if !store.saved.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("WHERE TO NEXT?").font(Theme.text(.caption2, weight: .medium)).kerning(2).foregroundStyle(Theme.secondary)
@@ -167,10 +172,12 @@ struct HomeView: View {
         let weekday = Calendar.current.component(.weekday, from: Date())  // 1 Sunday … 7 Saturday
         let isWeekend = weekday == 1 || weekday >= 6
         if let home = store.home {
-            Text("Your city").font(Theme.serif(25)).foregroundStyle(Theme.label)
-            Text(isWeekend ? "The weekend in \(home.city)" : "Tonight in \(home.city)").font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary)
-                .padding(.top, 2)
-            if isWeekend { weekendNote(home.city) } else { tonight(home.city) }
+            StickySection {
+                ShrinkingTitle(text: "Your city").padding(.vertical, 8)
+            } content: {
+                Text(isWeekend ? "The weekend in \(home.city)" : "Tonight in \(home.city)").font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary)
+                if isWeekend { weekendNote(home.city) } else { tonight(home.city) }
+            }
         } else {
             weekend
         }

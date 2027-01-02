@@ -56,6 +56,17 @@ final class Router {
     var calendar: [Route] = []
     var bookings: [Route] = []
     var concierge: [Route] = []
+    /// The open tab is on its first page, with nothing pushed.
+    var atRoot: Bool {
+        switch tab {
+        case .home: home.isEmpty
+        case .edits: edits.isEmpty
+        case .library: library.isEmpty
+        case .calendar: calendar.isEmpty
+        case .bookings: bookings.isEmpty
+        case .concierge: concierge.isEmpty
+        }
+    }
     var showProfile = false
     var profilePath: [Route] = []
     /// Set to open the Add sheet, optionally with a link already filled in.

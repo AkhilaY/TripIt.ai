@@ -4,7 +4,8 @@ import SwiftUI
 struct TripPlaces: View {
     let trip: TripDetail
     @Binding var librarySheet: LibrarySheet?
-    var top: AnyView?  // the trip header, shown as the list's first row
+    let hero: TripHero
+    var top: AnyView?  // the trip's name over its photo, shown as the list's first row
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
 
@@ -14,8 +15,7 @@ struct TripPlaces: View {
         List {
             // The trip's header and the Places / Plan / Map switch, which scroll away with the list.
             if let top {
-                Section { top.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
-                    .listSectionSpacing(.compact)
+                Section { top.listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden) }
             }
             if !trip.isLocal {
                 Section { PeopleRow(trip: trip) }
@@ -100,6 +100,7 @@ struct TripPlaces: View {
                             Text(category.label).font(Theme.serif(20)).foregroundStyle(Theme.label).textCase(nil)
                             Text("\(list.count)").foregroundStyle(Theme.secondary)
                         }
+                        .stickyListHeader()
                     }
                 }
             }
@@ -120,10 +121,9 @@ struct TripPlaces: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(14)  // the default gaps left the invite row floating between big empty bands
-        .contentMargins(.top, 4, for: .scrollContent)
-        .tripBackground()
+        .listStyle(.plain)  // its headers stay at the top while their places scroll
+        .scrollContentBackground(.hidden)  // the trip's photo and page are drawn behind the list
+        .scrolls(hero)
         .animation(.snappy, value: trip.places.map(\.id))
     }
 

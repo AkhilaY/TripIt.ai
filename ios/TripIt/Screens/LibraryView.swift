@@ -34,8 +34,10 @@ struct LibraryView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                header
+            StickySection {
+                titleRow
+            } content: {
+                searchField
                 if !store.loaded, let error = store.error {
                     EmptyState(symbol: "wifi.slash", title: "Can't load your library", text: error) {
                         Button("Try again") { Task { await store.refresh() } }.buttonStyle(PrimaryButtonStyle(tinted: true)).frame(maxWidth: 200)
@@ -66,7 +68,11 @@ struct LibraryView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 40)
         }
+        .stickyPage()
         .background(Theme.background.ignoresSafeArea())
+        .overlay(alignment: .top) {  // nothing shows behind the clock
+            Color.clear.frame(height: 1).background(Theme.background, ignoresSafeAreaEdges: .top)
+        }
         .toolbar(.hidden, for: .navigationBar)
         .animation(.snappy, value: store.saved.map(\.id))
         .refreshable { await store.refresh() }
@@ -92,31 +98,32 @@ struct LibraryView: View {
 
     // MARK: Header, search and filter
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center) {
-                Text("Library").font(Theme.serif(38)).foregroundStyle(Theme.label)
-                Spacer()
-                Text(Fmt.plural(store.saved.count, "place")).font(Theme.text(.footnote)).foregroundStyle(Theme.secondary)
-                ProfileButton()
-            }
-            .padding(.top, 12)
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.tertiary)
-                TextField("Places, cities, lists", text: $query)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.search)
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.quiet) }
-                        .accessibilityLabel("Clear search")
-                }
-            }
-            .font(Theme.text(.body))
-            .padding(.horizontal, 18).frame(height: 48)
-            .background(Theme.cell, in: Capsule())
-            .padding(.top, 18)
+    private var titleRow: some View {
+        HStack(alignment: .center) {
+            ShrinkingTitle(text: "Library", size: 38, small: 0.6)
+            Spacer()
+            Text(Fmt.plural(store.saved.count, "place")).font(Theme.text(.footnote)).foregroundStyle(Theme.secondary)
+            ProfileButton()
         }
+        .padding(.top, 10).padding(.bottom, 8)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.tertiary)
+            TextField("Places, cities, lists", text: $query)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.quiet) }
+                    .accessibilityLabel("Clear search")
+            }
+        }
+        .font(Theme.text(.body))
+        .padding(.horizontal, 18).frame(height: 48)
+        .background(Theme.cell, in: Capsule())
+        .padding(.top, 8)
     }
 
     // MARK: Search
@@ -209,6 +216,7 @@ struct LibraryView: View {
             ForEach(store.folders) { folder in
                 NavigationLink(value: Route.folder(id: folder.id)) { ListCollage(folder: folder, cities: listCities(folder)) }
                     .buttonStyle(PressStyle())
+                    .reveals()
             }
         }
         .padding(.top, 10)
@@ -928,6 +936,7 @@ struct CityBrowser: View {
                 ForEach(groups) { city in
                     NavigationLink(value: Route.city(name: city.name)) { CityTile(city: city, trip: store.trip(forCity: city.name)) }
                         .buttonStyle(PressStyle())
+                        .reveals()
                 }
             }
             .padding(.top, 10)

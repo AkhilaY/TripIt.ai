@@ -6,7 +6,8 @@ struct TripPlan: View {
     let trip: TripDetail
     @Binding var sheet: TripSheet?
     @Binding var librarySheet: LibrarySheet?
-    var top: AnyView?  // the trip header, shown as the list's first row
+    let hero: TripHero
+    var top: AnyView?  // the trip's name over its photo, shown as the list's first row
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
     @Environment(\.editMode) private var editMode
@@ -16,7 +17,7 @@ struct TripPlan: View {
     var body: some View {
         if trip.dayCount == 0 {
             ScrollView {
-                if let top { top.padding(.horizontal, 16) }
+                if let top { top }
                 EmptyState(symbol: "calendar", color: Theme.indigo, title: "No itinerary yet",
                            text: "Build it from your \(Fmt.plural(trip.places.count, "saved place")): make the days, then put places on them.") {
                     VStack(spacing: 10) {
@@ -27,7 +28,7 @@ struct TripPlan: View {
                     .disabled(trip.places.isEmpty)
                 }
             }
-            .tripBackground()
+            .scrolls(hero)
         } else {
             list
         }
@@ -37,8 +38,7 @@ struct TripPlan: View {
         List {
             // The trip's header and the Places / Plan / Map switch, which scroll away with the list.
             if let top {
-                Section { top.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
-                    .listSectionSpacing(.compact)
+                Section { top.listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden) }
             }
             Section {
                 HStack {
@@ -70,8 +70,9 @@ struct TripPlan: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .tripBackground()
+        .listStyle(.plain)  // each day's title stays at the top while its stops scroll
+        .scrollContentBackground(.hidden)  // the trip's photo and page are drawn behind the list
+        .scrolls(hero)
         .task(id: legsKey) { await loadLegs() }
         .confirmationDialog(placing.map { "Which day for \($0.name)?" } ?? "", isPresented: Binding(get: { placing != nil }, set: { if !$0 { placing = nil } }),
                             titleVisibility: .visible, presenting: placing) { place in
@@ -99,6 +100,9 @@ struct TripPlan: View {
         let plan = DayBookings(trip: trip, day: day)
         // Each timed booking sits just above the first stop planned after it.
         let slots = plan.slots(for: stops)
+        if let stop, stop.startDay == day {  // a new city: on its own, so only the day's title stays at the top
+            Section { StopHeading(stop: stop, start: trip.startDate).listRowSeparator(.hidden) }
+        }
         Section {
             ForEach(plan.stays, id: \.booking.id) { stay in BookingLine(item: stay) { openBookings() } }
             if let arriving, !editing, !plan.hasTravel {
@@ -139,20 +143,15 @@ struct TripPlan: View {
                 }
             }
         } header: {
-            VStack(alignment: .leading, spacing: 2) {
-                if let stop, stop.startDay == day {
-                    StopHeading(stop: stop, start: trip.startDate).padding(.bottom, 10)
-                }
-                if let date = Fmt.tripDay(start: trip.startDate, day: day) {
-                    Text(date.uppercased()).font(Theme.text(.caption)).foregroundStyle(Theme.gold)
-                }
-                Text("Day \(day)").font(Theme.serif(24)).foregroundStyle(Theme.label)
+            VStack(alignment: .leading, spacing: 1) {
+                (Text("Day \(day)").font(Theme.serif(21)).foregroundStyle(Theme.label)
+                    + Text(Fmt.tripDay(start: trip.startDate, day: day).map { " · " + $0 } ?? "").font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary))
+                    .lineLimit(1)
                 if let title = trip.title(of: day) {
-                    Text(title).font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary)
+                    Text(title).font(Theme.text(.footnote)).foregroundStyle(Theme.secondary).lineLimit(1)
                 }
             }
-            .textCase(nil)
-            .padding(.top, 8)
+            .stickyListHeader()
         }
     }
 
@@ -180,7 +179,7 @@ struct TripPlan: View {
                                     }
                                 }
                                 .padding(.leading, 4).padding(.trailing, 12).padding(.vertical, 4)
-                                .background(Theme.card, in: Capsule())
+                                .background(Theme.fill, in: Capsule())
                             }
                             .buttonStyle(PressStyle())
                             .contextMenu { moveMenu(place) }
@@ -188,7 +187,6 @@ struct TripPlan: View {
                     }
                     .padding(.vertical, 2)
                 }
-                .listRowBackground(Theme.dynamic(0xEFE7DD, 0x2B241D))
             } header: {
                 HStack {
                     Text("\(Fmt.plural(unscheduled.count, "place")) not in the plan").font(Theme.text(.footnote, weight: .medium))
@@ -197,7 +195,7 @@ struct TripPlan: View {
                     Button { Task { await sortByCity() } } label: { Label("Sort by city", systemImage: "mappin.and.ellipse") }
                         .font(Theme.text(.footnote)).foregroundStyle(Theme.link)
                 }
-                .textCase(nil)
+                .stickyListHeader()
             }
         }
     }

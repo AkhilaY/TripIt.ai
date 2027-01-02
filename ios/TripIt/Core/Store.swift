@@ -545,6 +545,9 @@ extension Store {
         }
     }
 
+    /// The trips with a boarding pass on Home: the one you're on, then the ones ahead.
+    var passTrips: [Trip] { (activeTrip.map { [$0.trip] } ?? []) + upcomingTrips.filter { $0.id != activeTrip?.trip.id } }
+
     /// Trips that haven't ended, soonest first.
     var upcomingTrips: [Trip] {
         let today = Fmt.iso(Date())

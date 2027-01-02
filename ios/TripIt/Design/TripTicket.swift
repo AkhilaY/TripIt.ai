@@ -161,13 +161,17 @@ struct BoardingPass: View {
         return out
     }
 
+    static func jewelColour(_ jewel: Int) -> LinearGradient {
+        let pair = colors[jewel % colors.count]
+        return LinearGradient(colors: [Color(hex: pair.0), Color(hex: pair.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
     private var photo: ScenePhoto? { CityPhotoBook.shared.photo(for: info.photoCity) }
 
     /// The photo fades in over the colour, so a missing or slow one never leaves the pass blank.
     private var backdrop: some View {
-        let pair = Self.colors[jewel % Self.colors.count]
-        return ZStack {
-            LinearGradient(colors: [Color(hex: pair.0), Color(hex: pair.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        ZStack {
+            Self.jewelColour(jewel)
             if let photo {
                 RemoteImage(url: photo.wide) { Color.clear }
                 LinearGradient(stops: [.init(color: .black.opacity(0.52), location: 0), .init(color: .black.opacity(0.2), location: 0.45),
@@ -328,35 +332,5 @@ struct Barcode: View {
                 x += w + CGFloat(1 + (n >> 3) % 2)
             }
         }
-    }
-}
-
-/// The top of a trip's page: the city's photo when it has a city, over a dark ticket band with the name, the way
-/// there and the dates. It sits in the list, so it scrolls away with it.
-struct TripHeaderCard: View {
-    let trip: TripDetail
-
-    var body: some View {
-        let info = TicketInfo(name: trip.name, city: trip.city, startDate: trip.startDate, dayCount: trip.dayCount,
-                              stops: trip.stops, bookings: trip.bookings)
-        let ink = Theme.background
-        VStack(alignment: .leading, spacing: 0) {
-            if !trip.city.isEmpty {
-                Color.clear.frame(height: 120)
-                    .overlay { CityCover(city: trip.city, country: trip.country) }
-                    .clipped()
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                Text(info.name).font(Theme.serif(30)).foregroundStyle(ink).lineLimit(2).minimumScaleFactor(0.7)
-                ForEach(info.legs) { LegRow(leg: $0, size: 20, ink: ink) }
-                Text([info.stub.isEmpty ? nil : info.stub, Fmt.plural(trip.places.count, "place"),
-                      info.daysToGo.flatMap { $0 > 0 ? "in " + Fmt.plural($0, "day") : nil }].compactMap { $0 }.joined(separator: " · "))
-                    .font(Theme.text(.footnote)).foregroundStyle(ink.opacity(0.7))
-            }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.label)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }

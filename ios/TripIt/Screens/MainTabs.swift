@@ -7,6 +7,7 @@ struct MainTabs: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(RootView.pendingJoinKey) private var pendingJoin = ""
 
+    @State private var pager = Pager()
     @State private var opened: Set<AppTab> = [.home]  // tabs are built the first time they're opened, then kept
     @State private var keyboardUp = false
     @State private var searching = false
@@ -36,13 +37,16 @@ struct MainTabs: View {
                 }
             }
             .tint(Theme.accent)
-            .animation(.easeInOut(duration: 0.25), value: router.tab)  // tabs crossfade
-            .background(Theme.background.ignoresSafeArea(edges: .top))
+            .background(PagerSwipe(pager: pager, enabled: { router.atRoot && !keyboardUp }) { tab in
+                Haptics.tap()
+                router.tab = tab
+            })
+            .background((pager.moving ? Theme.dynamic(0xDEDBD6, 0x1A1816) : Theme.background).ignoresSafeArea(edges: .top))
             // The page sits on the black bar like a card: square at the top, rounded where it meets the bar.
             .clipShape(RoundedBottom(radius: keyboardUp ? 0 : 28))
             .modifier(ToastOverlay())
             if !keyboardUp {
-                BottomBar(items: tabs, selected: router.tab, onSelect: select, onSearch: { searching = true },
+                BottomBar(items: tabs, selected: router.tab, pager: pager, onSelect: select, onSearch: { searching = true },
                           onAdd: { adding = true })
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -51,7 +55,16 @@ struct MainTabs: View {
         .animation(.easeOut(duration: 0.2), value: keyboardUp)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
-        .onChange(of: router.tab) { _, tab in opened.insert(tab) }
+        .onChange(of: router.tab) { _, tab in
+            opened.insert(tab)
+            pager.show(tab)
+        }
+        .onChange(of: tabs.map(\.tab), initial: true) { _, order in pager.order = order }
+        .task(id: router.tab) {  // build the tabs on either side ahead of time, so a swipe starts smoothly
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, store.loaded else { return }
+            opened.formUnion([pager.neighbour(next: false), pager.neighbour(next: true)].compactMap { $0 })
+        }
         .sheet(isPresented: $searching) {
             SearchSheet { route in router.push(route) }
                 .environment(store)
@@ -139,9 +152,9 @@ struct MainTabs: View {
 
     /// One tab's screens, kept alive (with their scroll position and pushed pages) while another tab is open.
     @ViewBuilder private func tabStack<Content: View>(_ tab: AppTab, @ViewBuilder content: () -> Content) -> some View {
-        if opened.contains(tab) || router.tab == tab {
+        if opened.contains(tab) || router.tab == tab || pager.to == tab {
             content()
-                .opacity(router.tab == tab ? 1 : 0)
+                .modifier(PageSlot(tab: tab, pager: pager))
                 .allowsHitTesting(router.tab == tab)
                 .accessibilityHidden(router.tab != tab)
         }
@@ -196,6 +209,7 @@ struct BottomBar: View {
 
     let items: [Item]
     let selected: AppTab
+    let pager: Pager
     let onSelect: (AppTab) -> Void
     let onSearch: () -> Void
     let onAdd: () -> Void
@@ -244,12 +258,32 @@ struct BottomBar: View {
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
+            .animation(.easeOut(duration: 0.2), value: selected)
+            .background { TabHighlight(pager: pager, count: items.count) }
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, -6)  // the tabs sit a little into the home-indicator area, as system tab bars do
         .background(Color.black)
         .environment(\.colorScheme, .dark)
+    }
+}
+
+/// The soft grey shape behind the open tab, which slides along with the pages.
+private struct TabHighlight: View {
+    let pager: Pager
+    let count: Int
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width / CGFloat(max(1, count))
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color.white.opacity(0.14))
+                .padding(.horizontal, 7)
+                .frame(width: width, height: geo.size.height + 4)
+                .offset(x: width * min(pager.position, CGFloat(count - 1)), y: -2)
+        }
+        .accessibilityHidden(true)
     }
 }
 

@@ -3,15 +3,15 @@ import SwiftUI
 import UIKit
 
 /// Where the tabs are while one turns into the next. At rest only `from` shows. While turning, the tab further right
-/// slides over the other, which shifts back, shrinks and dims.
+/// slides over the other, which shifts back and dims, edge to edge.
 @MainActor @Observable
 final class Pager {
     private(set) var from: AppTab = .home
     private(set) var to: AppTab?
     private(set) var progress: CGFloat = 0
+    private(set) var near: AppTab = .home  // the tab covering most of the screen, for the clock's colour
     @ObservationIgnored var order: [AppTab] = []
     @ObservationIgnored var width: CGFloat = 402
-    @ObservationIgnored var safeTop: CGFloat = 59
     @ObservationIgnored private var aim: AppTab = .home  // the tab it will be at rest on
     @ObservationIgnored private var turn = 0  // so an animation that was overtaken doesn't finish the next one
 
@@ -60,6 +60,7 @@ final class Pager {
     func drag(_ distance: CGFloat) {
         guard moving else { return }
         progress = min(1, max(0, distance / max(1, width)))
+        look(at: progress > 0.55 ? to ?? from : from)
     }
 
     /// Carries on to the new tab, or back to where it was.
@@ -68,6 +69,7 @@ final class Pager {
         turn += 1
         let mine = turn
         aim = done ? target : from
+        look(at: aim)
         withAnimation(.spring(duration: 0.42, bounce: 0), completionCriteria: .removed) {
             progress = done ? 1 : 0
         } completion: {
@@ -75,8 +77,11 @@ final class Pager {
         }
     }
 
+    private func look(at tab: AppTab) { if near != tab { near = tab } }
+
     private func settle(on tab: AppTab) {
         turn += 1
+        look(at: tab)
         var still = Transaction()
         still.disablesAnimations = true
         withTransaction(still) {
@@ -101,7 +106,7 @@ struct PageSlot: ViewModifier {
         }
         content
             .modifier(PageTurn(role: role, forward: pager.to.map { pager.index($0) > pager.index(pager.from) } ?? true,
-                               progress: pager.progress, width: pager.width, safeTop: pager.safeTop))
+                               progress: pager.progress, width: pager.width))
             .zIndex(role == .over ? 1 : 0)
     }
 }
@@ -114,7 +119,6 @@ private struct PageTurn: ViewModifier, Animatable {
     let forward: Bool
     var progress: CGFloat
     let width: CGFloat
-    let safeTop: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var animatableData: CGFloat {
@@ -126,36 +130,20 @@ private struct PageTurn: ViewModifier, Animatable {
         let cover = forward ? progress : 1 - progress  // how much of the page below is covered
         let over = role == .over, under = role == .under
         let slides = !reduceMotion
-        let corner = over && slides ? 34 * min(1, (1 - cover) * 4) : 0
         content
             .overlay {
-                Color.black.opacity(under && slides ? 0.2 * cover : 0).ignoresSafeArea().allowsHitTesting(false)
+                Color.black.opacity(under && slides ? 0.22 * cover : 0).ignoresSafeArea().allowsHitTesting(false)
             }
-            .clipShape(PageShape(corner: corner, top: safeTop))
             .overlay(alignment: .leading) {
-                LinearGradient(colors: [.clear, .black.opacity(0.16)], startPoint: .leading, endPoint: .trailing)
-                    .frame(width: 20).offset(x: -20).ignoresSafeArea()
+                LinearGradient(colors: [.clear, .black.opacity(0.2)], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 28).offset(x: -28).ignoresSafeArea()
                     .opacity(over && slides ? min(1, (1 - cover) * 6) : 0)
                     .allowsHitTesting(false)
             }
-            .scaleEffect(under && slides ? 1 - 0.07 * cover : 1)
-            .offset(x: !slides ? 0 : over ? (1 - cover) * (width + 16) : under ? -130 * cover : 0)
+            // Only ever moved sideways: a page that shrinks leaves the clock and the edges, and a gap would show the page behind.
+            .offset(x: !slides ? 0 : over ? (1 - cover) * width : under ? -120 * cover : 0)
             .offset(x: role == .hidden ? 3000 : 0)  // out of the way, so a hidden tab's rows never take a swipe
             .opacity(role == .hidden ? 0 : over && !slides ? cover : 1)
-    }
-}
-
-/// The page with its left corners rounded, reaching up behind the clock.
-private struct PageShape: Shape {
-    var corner: CGFloat
-    let top: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        var page = rect
-        let up = corner > 0 ? top : 2000
-        page.origin.y -= up
-        page.size.height += corner > 0 ? up : up + 2000
-        return UnevenRoundedRectangle(topLeadingRadius: corner, bottomLeadingRadius: corner, style: .continuous).path(in: page)
     }
 }
 
@@ -203,9 +191,8 @@ struct PagerSwipe: UIViewRepresentable {
         }
 
         private func measure() {
-            guard let window, bounds.width > 0 else { return }
+            guard window != nil, bounds.width > 0 else { return }
             coordinator?.pager?.width = bounds.width
-            coordinator?.pager?.safeTop = window.safeAreaInsets.top
         }
     }
 

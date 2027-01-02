@@ -1,60 +1,45 @@
 import SwiftUI
 
-/// Days to go, in split-flap tiles like a departure board. The digits roll into place when Home opens, with a tick.
+/// Days to go, on a small tile. The digits roll into place when the pass appears, with a tick.
 struct CountdownBoard: View {
     let days: Int
-    var size: CGFloat = 30  // the digits' size; the tiles scale with it
+    var size: CGFloat = 18
+    let tile: Color
+    let digits: Color
     @State private var shown = 0
 
     var body: some View {
-        HStack(spacing: size * 0.12) {
-            ForEach(Array(String(shown).enumerated()), id: \.offset) { _, digit in
-                Text(String(digit))
-                    .font(Theme.serif(size))
-                    .contentTransition(.numericText(value: Double(shown)))
-                    .foregroundStyle(Color(hex: 0xF4EDE2))
-                    .frame(width: size, height: size * 1.4)
-                    .background(Color(hex: 0x1E1A17), in: RoundedRectangle(cornerRadius: size * 0.2, style: .continuous))
-                    .overlay { Rectangle().fill(.black).frame(height: 1) }  // the flap's hinge
+        Text(String(shown)).font(Theme.serif(size)).kerning(2).monospacedDigit()
+            .contentTransition(.numericText(value: Double(shown)))
+            .foregroundStyle(digits)
+            .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 1)
+            .background(tile, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .sensoryFeedback(.impact(flexibility: .rigid, intensity: 0.6), trigger: shown)
+            .task(id: days) {
+                try? await Task.sleep(for: .milliseconds(250))
+                withAnimation(.spring(duration: 0.7)) { shown = days }
             }
-        }
-        .sensoryFeedback(.impact(flexibility: .rigid, intensity: 0.6), trigger: shown)
-        .task(id: days) {
-            try? await Task.sleep(for: .milliseconds(250))
-            withAnimation(.spring(duration: 0.7)) { shown = days }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Fmt.plural(days, "day") + " to go")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Fmt.plural(days, "day") + " to go")
     }
 }
 
-/// Cities as a stack of cards, like a wallet. Fan them out to see each; tap one to open it; press and hold for more.
-struct CityWallet: View {
+/// Your cities, one large photo each. The title stays at the top with the city you're on, and each city slides over the
+/// last one, which shrinks and darkens behind it. Tap one to open it; press and hold for more.
+struct CityCards: View {
     let groups: [Store.CityGroup]
     let tripLine: (Store.CityGroup) -> String
     let onOpen: (Store.CityGroup) -> Void
-    @State private var fanned = false
 
     var body: some View {
-        let gap: CGFloat = fanned ? 232 : 56
-        let height: CGFloat = 220 + gap * CGFloat(max(0, groups.count - 1))
-        StickySection {
-            HStack {
-                ShrinkingTitle(text: "Your cities")
-                Spacer()
-                Button { withAnimation(.spring(duration: 0.5, bounce: 0.2)) { fanned.toggle() } } label: {
-                    Image(systemName: "chevron.down").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.label)
-                        .rotationEffect(.degrees(fanned ? 180 : 0))
-                        .frame(width: 40, height: 40).background(Theme.fill, in: Circle())
-                }
-                .accessibilityLabel(fanned ? "Stack the cities" : "Spread out the cities")
-            }
-            .padding(.vertical, 6)
-        } content: {
-            ZStack(alignment: .top) {
+        VStack(alignment: .leading, spacing: 0) {
+            ShrinkingTitle(text: "Your cities", small: 0.68)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: StickyPage.title)
+                .pins(to: -5, from: 0, travel: StickyPage.title - StickyPage.content + CGFloat(groups.count - 1) * CardStack.step)
+            VStack(spacing: CardStack.gap) {
                 ForEach(Array(groups.enumerated()), id: \.element.id) { i, city in
-                    // The menu goes on before the card is moved into the stack, so pressing and holding lifts the
-                    // card itself (not an empty space where it was) and shows Open under it.
+                    // The menu goes on before the card is moved, so pressing and holding lifts the card itself.
                     Button { onOpen(city) } label: { card(city) }
                         .buttonStyle(PressStyle())
                         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -63,17 +48,15 @@ struct CityWallet: View {
                         } preview: {
                             card(city).frame(width: 340)
                         }
-                        .reveals()
-                        .offset(y: gap * CGFloat(i))
+                        .modifier(CardStack(index: i, count: groups.count))
+                        .zIndex(Double(i))
                 }
             }
-            .frame(height: height, alignment: .top)
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: fanned)
     }
 
     private func card(_ city: Store.CityGroup) -> some View {
-        Color.clear.frame(height: 220)
+        Color.clear.frame(height: CardStack.card)
             .overlay { CityCover(city: city.name, country: city.country, fallback: city.coverURLs(width: 600)) }
             .overlay(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
@@ -86,6 +69,9 @@ struct CityWallet: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .shadow(color: .black.opacity(0.18), radius: 10, y: -4)
+            .background {  // a plain shape's shadow, which costs far less to draw than the photo's own
+                RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(hex: 0x19110B)).padding(2)
+                    .shadow(color: .black.opacity(0.18), radius: 9, y: -5)
+            }
     }
 }

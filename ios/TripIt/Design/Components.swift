@@ -38,7 +38,8 @@ actor ImageLoader {
         guard checked.object(forKey: url as NSURL) == nil else { return nil }
         checked.setObject(NSNumber(value: true), forKey: url as NSURL)
         guard let data = session.configuration.urlCache?.cachedResponse(for: URLRequest(url: url))?.data,
-              let image = UIImage(data: data) else { return nil }
+              let found = UIImage(data: data) else { return nil }
+        let image = found.preparingForDisplay() ?? found  // unpacked now, not in the middle of the swipe that first shows it
         memory.setObject(image, forKey: url as NSURL, cost: Int(image.size.width * image.size.height * image.scale * image.scale * 4))
         return image
     }

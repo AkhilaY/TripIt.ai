@@ -53,15 +53,20 @@ struct TripView: View {
         let info = TicketInfo(name: trip.name, city: trip.city, country: trip.country, startDate: trip.startDate, dayCount: trip.dayCount,
                               stops: trip.stops, bookings: trip.bookings)
         let onMap = mode == "map"
-        let docked = onMap || hero.docked
+        let tone = self.tone(trip)
+        let hasPhoto = CityPhotoBook.shared.photo(for: info.photoCity) != nil
+        let side: CGFloat = mode == "plan" && trip.dayCount > 0 ? 122 : 68  // Edit and the menu, or only the menu
         let top = AnyView(VStack(spacing: 0) {
-            TripHeroTitle(trip: trip, info: info, hero: hero)
+            TripHeaderSpace(info: info, hero: hero,
+                            addFlight: !hasPhoto && info.legs.isEmpty ? { router.push(.bookings(tripId: trip.id)) } : nil)
             VStack(spacing: 12) {
                 if trip.id == store.sampleTripId { SampleBanner { Task { await store.removeSample(); dismiss() } } }
                 TripSuggestions(trip: trip)
                 picker
             }
             .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 10)
+            .frame(maxWidth: .infinity)
+            .background(Theme.background)
         })
         Group {
             switch mode {
@@ -75,16 +80,17 @@ struct TripView: View {
             default: TripPlaces(trip: trip, librarySheet: $librarySheet, hero: hero, top: top)
             }
         }
-        .background { if !onMap { TripHeroBackdrop(info: info, jewel: jewel(trip), hero: hero) } }
+        .noEdgeShade()
+        .background { if !onMap { TripHeader(info: info, places: trip.places.count, tone: tone, hero: hero, side: side) } }
+        .overlay { TripHeader(info: info, places: trip.places.count, tone: tone, hero: hero, strip: true, folded: onMap, side: side) }
         .navigationTitle(trip.name)
         .navigationBarTitleDisplayMode(.inline)
-        // Over the photo the bar is only a shade, with a white clock and buttons; then it's the page's white.
-        .toolbarBackground(docked ? AnyShapeStyle(Theme.background)
-                           : AnyShapeStyle(LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)), for: .navigationBar)
+        // The bar is clear: the header runs up behind it in one piece. It only sets the colour of the clock and buttons.
+        .toolbarBackground(Color.clear, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(docked ? nil : .dark, for: .navigationBar)
+        .toolbarColorScheme(!hasPhoto && tone.light ? .light : .dark, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .principal) { DockedTitle(text: trip.name, shown: docked) }
+            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }  // the header has the name
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if mode == "plan" && trip.dayCount > 0 {
                     Button(editMode.isEditing ? "Done" : "Edit") {
@@ -121,10 +127,10 @@ struct TripView: View {
     }
 
     /// The same colour as the trip's boarding pass on Home.
-    private func jewel(_ trip: TripDetail) -> Int {
+    private func tone(_ trip: TripDetail) -> PassTone {
         let passes = store.passTrips
-        let jewels = BoardingPass.jewels(for: passes.map(\.name))
-        return passes.firstIndex { $0.id == trip.id }.map { jewels[$0] } ?? BoardingPass.jewels(for: [trip.name])[0]
+        let tones = PassTone.tones(for: passes.map(\.name))
+        return passes.firstIndex { $0.id == trip.id }.map { tones[$0] } ?? PassTone.tones(for: [trip.name])[0]
     }
 
     private func menu(_ trip: TripDetail) -> some View {

@@ -17,7 +17,7 @@ struct EditsTabView: View {
             cover(height: outer.size.height + outer.safeAreaInsets.top, top: outer.safeAreaInsets.top)
                 .ignoresSafeArea(edges: .top)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Color.black.ignoresSafeArea())  // never a white edge beside the photo
         .toolbar(.hidden, for: .navigationBar)
         .sensoryFeedback(.selection, trigger: touched)
         .task(id: store.upcomingTrips.first?.id) {
@@ -99,7 +99,7 @@ struct EditsTabView: View {
         }
         .frame(height: height)
         .frame(maxWidth: .infinity)
-        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28, style: .continuous))
+        .clipped()
     }
 
     // MARK: Back issues

@@ -7,7 +7,7 @@ struct TripPlan: View {
     @Binding var sheet: TripSheet?
     @Binding var librarySheet: LibrarySheet?
     let hero: TripHero
-    var top: AnyView?  // the trip's name over its photo, shown as the list's first row
+    var top: AnyView?  // the room for the trip's header, as the list's first row
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
     @Environment(\.editMode) private var editMode

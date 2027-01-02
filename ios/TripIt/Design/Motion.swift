@@ -1,10 +1,18 @@
 import SwiftUI
 
 /// The space a page's sticky titles measure themselves in. Put `.stickyPage()` on the page's ScrollView.
-enum StickyPage { static let name = "sticky-page" }
+enum StickyPage {
+    static let name = "sticky-page"
+    static let title: CGFloat = 46  // the height of a title that stays with its picture
+    static let content: CGFloat = 42  // where that picture stops, under its title
+}
 
 extension View {
     func stickyPage() -> some View { coordinateSpace(.named(StickyPage.name)) }
+
+    /// Stops `top` from the top of the page while its part scrolls, for `travel` points, and then leaves with it. `from` is
+    /// its place inside the part, so everything pinned with the same `travel` leaves together. With Reduce Motion it just scrolls.
+    func pins(to top: CGFloat, from: CGFloat, travel: CGFloat) -> some View { modifier(Pins(top: top, from: from, travel: travel)) }
 
     /// A card fades and grows into place as it comes up from the bottom of the page. With Reduce Motion it only fades.
     func reveals() -> some View { modifier(Reveals()) }
@@ -68,6 +76,51 @@ struct ShrinkingTitle: View {
                 let p = min(1, max(0, 1 - (y - 8) / 46))
                 return view.scaleEffect(1 - change * p, anchor: .leading)
             }
+    }
+}
+
+private struct Pins: ViewModifier {
+    let top: CGFloat
+    let from: CGFloat
+    let travel: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let most = reduceMotion ? 0 : max(0, travel + top - from)
+        let top = self.top
+        content.visualEffect { view, geo in
+            view.offset(y: min(max(0, top - geo.frame(in: .named(StickyPage.name)).minY), most))
+        }
+    }
+}
+
+/// One of a column of cards that slide over one another: each stops under the title, and shrinks and darkens as the next
+/// covers it. Moved as it's drawn, so nothing is laid out while scrolling.
+struct CardStack: ViewModifier {
+    static let card: CGFloat = 220
+    static let gap: CGFloat = 14
+    static let step = card + gap
+    let index: Int
+    let count: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let after = CGFloat(count - 1 - index)
+        let still = reduceMotion
+        let stop = StickyPage.content, step = Self.step, card = Self.card
+        content.visualEffect { view, geo in
+            let y = geo.frame(in: .named(StickyPage.name)).minY
+            // Where it is on the page: stopped, until the last card has stopped too, and then they all leave together.
+            let place = max(y, stop) + min(0, y + after * step - stop)
+            let covered = after >= 1 && !still ? min(1, max(0, (stop + card - y - step) / card)) : 0
+            // Fully behind the next card once the one after that arrives, so a tall pile is never drawn.
+            let hidden = after >= 2 && !still ? min(1, max(0, (stop + card / 2 - y - 2 * step) / (card / 2))) : 0
+            return view
+                .scaleEffect(1 - 0.06 * covered, anchor: .top)
+                .brightness(-0.25 * covered)
+                .offset(y: still ? 0 : place - y - 8 * covered)
+                .opacity(1 - hidden)
+        }
     }
 }
 

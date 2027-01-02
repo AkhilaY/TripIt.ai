@@ -41,9 +41,13 @@ struct MainTabs: View {
                 Haptics.tap()
                 router.tab = tab
             })
-            .background((pager.moving ? Theme.dynamic(0xDEDBD6, 0x1A1816) : Theme.background).ignoresSafeArea(edges: .top))
+            .background(Theme.background.ignoresSafeArea(edges: .top))
             // The page sits on the black bar like a card: square at the top, rounded where it meets the bar.
-            .clipShape(RoundedBottom(radius: keyboardUp ? 0 : 28))
+            // The corners are drawn over the page: cutting the page itself would mean redrawing all of it on every frame.
+            .overlay(alignment: .bottom) {
+                BarCorners(radius: keyboardUp ? 0 : 28).fill(.black, style: FillStyle(eoFill: true))
+                    .frame(height: 60).allowsHitTesting(false).accessibilityHidden(true)
+            }
             .modifier(ToastOverlay())
             if !keyboardUp {
                 BottomBar(items: tabs, selected: router.tab, pager: pager, onSelect: select, onSearch: { searching = true },
@@ -60,11 +64,19 @@ struct MainTabs: View {
             pager.show(tab)
         }
         .onChange(of: tabs.map(\.tab), initial: true) { _, order in pager.order = order }
-        .task(id: router.tab) {  // build the tabs on either side ahead of time, so a swipe starts smoothly
+        // Build the other tabs one by one while nothing moves, so the first swipe to each starts smoothly.
+        .task(id: store.loaded) {
+            guard store.loaded else { return }
             try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled, store.loaded else { return }
-            opened.formUnion([pager.neighbour(next: false), pager.neighbour(next: true)].compactMap { $0 })
+            for tab in pager.order where !opened.contains(tab) {
+                while pager.moving, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+                if Task.isCancelled { return }
+                opened.insert(tab)
+                try? await Task.sleep(for: .milliseconds(350))
+            }
         }
+        .onChange(of: pager.near == .edits && router.edits.isEmpty, initial: true) { _, cover in ClockStyle.set(light: cover) }
+        .onDisappear { ClockStyle.set(light: false) }
         .sheet(isPresented: $searching) {
             SearchSheet { route in router.push(route) }
                 .environment(store)
@@ -180,9 +192,8 @@ struct MainTabs: View {
     }
 }
 
-/// A rectangle with rounded bottom corners whose top runs on up past the frame, so a background that fills the
-/// status bar isn't cut off there.
-struct RoundedBottom: Shape {
+/// What's left of a strip at the page's bottom outside its rounded corners.
+private struct BarCorners: Shape {
     var radius: CGFloat
     var animatableData: CGFloat {
         get { radius }
@@ -190,10 +201,9 @@ struct RoundedBottom: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        var tall = rect
-        tall.origin.y -= 2000
-        tall.size.height += 2000
-        return UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous).path(in: tall)
+        var path = Path(rect)
+        path.addPath(UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous).path(in: rect))
+        return path
     }
 }
 

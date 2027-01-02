@@ -14,6 +14,8 @@ struct HomeView: View {
     @State private var pull: CGFloat = 0  // how far the page is pulled down past the top; the scenery stretches with it
 
     @State private var sheet: LibrarySheet?
+    @State private var fold = PassFold()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
@@ -105,23 +107,25 @@ struct HomeView: View {
     /// The trip you're on or the next one, as a boarding pass; with none, an invitation to plan one.
     @ViewBuilder private var pass: some View {
         let trips = store.passTrips
-        let jewels = BoardingPass.jewels(for: trips.map(\.name))
+        let tones = PassTone.tones(for: trips.map(\.name))
         if !trips.isEmpty {
-            StickySection {
+            // The title and the passes stay at the top together, and the passes fold into slim ones, until the cities come up.
+            let travel = StickyPage.title + BoardingPass.height + 24 - (38 + BoardingPass.slim + 20)
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
-                    ShrinkingTitle(text: "Your trips")
+                    ShrinkingTitle(text: "Your trips", small: 0.68)
                     Spacer()
                     if trips.count > 1 { Text("\(trips.count)").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary) }
                 }
-                .padding(.vertical, 8)
-            } content: {
+                .frame(height: StickyPage.title)
+                .pins(to: -5, from: 0, travel: travel)
                 // Every trip ahead, soonest first: swipe across them.
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 12) {
                         ForEach(Array(trips.enumerated()), id: \.element.id) { i, trip in
                             let info = TicketInfo(name: trip.name, city: trip.city, country: trip.country, startDate: trip.startDate, dayCount: trip.dayCount,
                                                   stops: trip.stops, bookings: store.bookings.filter { $0.tripId == trip.id })
-                            BoardingPass(info: info, jewel: jewels[i]) { router.push(.trip(id: trip.id)) }
+                            BoardingPass(info: info, tone: tones[i], fold: fold) { router.push(.trip(id: trip.id)) }
                                 .containerRelativeFrame(.horizontal) { width, _ in width - (trips.count > 1 ? 56 : 40) }
                         }
                     }
@@ -134,7 +138,11 @@ struct HomeView: View {
                 .padding(.horizontal, -20)
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)  // a single pass leaves the swipe to the tabs
                 .sensoryFeedback(.selection, trigger: trips.count)
+                .pins(to: 38, from: StickyPage.title, travel: travel)
             }
+            .onGeometryChange(for: CGFloat.self) { geo in
+                min(1, max(0, (-8 - geo.frame(in: .named(StickyPage.name)).minY) / 112))
+            } action: { fold.set(reduceMotion ? 0 : $0) }
         } else if !store.saved.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("WHERE TO NEXT?").font(Theme.text(.caption2, weight: .medium)).kerning(2).foregroundStyle(Theme.secondary)
@@ -148,7 +156,7 @@ struct HomeView: View {
         }
     }
 
-    /// Your cities as a wallet: ones with a trip coming first, then the most saved.
+    /// Your cities as large cards: ones with a trip coming first, then the most saved.
     @ViewBuilder private var wallet: some View {
         let soon = Set(store.upcomingTrips.flatMap(\.cities).map(Store.cityKey))
         let groups = store.cityGroups().sorted { a, b in
@@ -156,7 +164,7 @@ struct HomeView: View {
             return x != y ? x : a.places.count > b.places.count
         }
         if !groups.isEmpty {
-            CityWallet(groups: Array(groups.prefix(6)), tripLine: { city in
+            CityCards(groups: Array(groups.prefix(6)), tripLine: { city in
                 if let trip = store.trip(forCity: city.name), let range = trip.dateRange { return "\(range) · \(Fmt.plural(city.places.count, "place"))" }
                 return Fmt.plural(city.places.count, "place")
             }, onOpen: { router.push(.city(name: $0.name)) })

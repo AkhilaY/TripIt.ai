@@ -35,6 +35,14 @@ struct CityView: View {
                 Button { router.addRequest = Router.AddRequest(tripId: trip?.id, city: city) } label: { Image(systemName: "plus") }
                     .accessibilityLabel("Add a place in \(city)")
                 Button { router.push(.map) } label: { Image(systemName: "map") }.accessibilityLabel("Map")
+                if !all.isEmpty {
+                    Menu {
+                        Button {
+                            if store.canExport("your saved places") { sheet = .export(name: city, sort.sorted(all, from: location.current)) }
+                        } label: { Label("Export list", systemImage: "square.and.arrow.up.on.square") }
+                    } label: { Image(systemName: "ellipsis") }
+                        .accessibilityLabel("More for \(city)")
+                }
             }
         }
         .sheet(item: $sheet) { $0.view.environment(store).environment(router) }

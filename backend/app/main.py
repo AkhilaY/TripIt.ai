@@ -74,6 +74,7 @@ from .models import (
     Folder,
     FolderInput,
     FolderRename,
+    ListExport,
     NewTripRequest,
     PlaceIds,
     PlaceDetail,
@@ -1911,7 +1912,7 @@ async def remove_sample(request: Request) -> Response:
 def _require_plus(request: Request) -> None:
     user = getattr(request.state, "user", None)  # None: the server key, which is the owner's
     if user is not None and _plan(request, user).plan != "plus":
-        raise HTTPException(status_code=402, detail="Exporting a trip is part of Plus.")
+        raise HTTPException(status_code=402, detail="Exporting is part of Plus.")
 
 
 async def _image_data(url: str) -> Optional[str]:
@@ -1926,13 +1927,15 @@ async def _image_data(url: str) -> Optional[str]:
     return f"data:{r.headers['content-type'].split(';')[0]};base64,{base64.b64encode(r.content).decode()}"
 
 
-async def _stop_photos(request: Request, trip: TripDetail, limit: int = 40) -> dict[str, str]:
-    """The first photo of each planned stop, small, as data: addresses (kept photos first; at most `limit` fetched)."""
+async def _first_photos(request: Request, ids: list[str], limit: int = 40) -> dict[str, str]:
+    """The first photo of each place, small, as data: addresses. Kept photos are free; at most `limit` are fetched."""
     settings, store, db = get_settings(), request.app.state.photos, _db(request)
     width = store.cache_width(400)
     gate = asyncio.Semaphore(6)
+    left = limit
 
     async def one(place_id: str) -> tuple[str, Optional[bytes]]:
+        nonlocal left
         refs = db.photo_refs(place_id)
         if not refs:
             return place_id, None
@@ -1944,6 +1947,9 @@ async def _stop_photos(request: Request, trip: TripDetail, limit: int = 40) -> d
             cached = store.cached_path(photo["ref"], width)
             if cached.is_file():
                 return place_id, cached.read_bytes()
+        if left <= 0:
+            return place_id, None
+        left -= 1
         async with gate:
             data = await fetch_photo_bytes(photo, store, settings.google_maps_api_key, width=width,
                                            count_google=lambda kind: _count_google(request, kind))
@@ -1954,7 +1960,6 @@ async def _stop_photos(request: Request, trip: TripDetail, limit: int = 40) -> d
                 pass
         return place_id, data
 
-    ids = [p.id for d in range(1, trip.day_count + 1) for p in trip.day_places(d)][:limit]
     found = await asyncio.gather(*(one(i) for i in ids))
     return {i: f"data:image/jpeg;base64,{base64.b64encode(b).decode()}" for i, b in found if b}
 
@@ -1966,7 +1971,7 @@ async def _trip_doc(request: Request, trip: TripDetail, size: str, with_photos: 
         found = await request.app.state.city_photos.get(trip.city, trip.country)
         if found and (cover := await _image_data(cityphotos.image_url(found["photo"], 1700, 1500))):
             credit = f"{found['name']} / Unsplash"
-        photos = await _stop_photos(request, trip)
+        photos = await _first_photos(request, [p.id for d in range(1, trip.day_count + 1) for p in trip.day_places(d)][:40])
     doc = tripdoc.from_trip(trip, photo=lambda p: photos.get(p.id), cover=cover, cover_credit=credit, size=size)
     groups: dict[str, list[str]] = {}
     for item in (_db(request).get_packing(trip.id) or {}).get("items", []):
@@ -1974,6 +1979,12 @@ async def _trip_doc(request: Request, trip: TripDetail, size: str, with_photos: 
         groups.setdefault(group, []).append(item.get("text", ""))
     doc.packing = [(g, items) for g, items in groups.items() if items]
     return doc
+
+
+def _pdf_response(data: bytes, name: str) -> Response:
+    ascii_name = re.sub(r"[^A-Za-z0-9 _-]", "", name).strip() or "export"
+    return Response(data, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="{ascii_name}.pdf"; filename*=UTF-8\'\'{quote(name, safe="")}.pdf'})
 
 
 @app.get("/v1/trips/{trip_id}/document", dependencies=[Auth])
@@ -1988,9 +1999,7 @@ async def trip_document(
     trip = _trip_or_404(request, trip_id)
     doc = await _trip_doc(request, trip, size, with_photos=style == "designed")
     data = await asyncio.to_thread(tripdoc.pdf, doc, style)
-    ascii_name = re.sub(r"[^A-Za-z0-9 _-]", "", trip.name).strip() or "trip"
-    return Response(data, media_type="application/pdf", headers={
-        "Content-Disposition": f'attachment; filename="{ascii_name}.pdf"; filename*=UTF-8\'\'{quote(trip.name)}.pdf'})
+    return _pdf_response(data, trip.name)
 
 
 @app.get("/v1/trips/{trip_id}/text", dependencies=[Auth])
@@ -2000,6 +2009,41 @@ async def trip_text(trip_id: str, request: Request) -> dict:
     _require_plus(request)
     doc = await _trip_doc(request, _trip_or_404(request, trip_id), "Letter", with_photos=False)
     return {"markdown": tripdoc.markdown(doc), "html": tripdoc.clip_html(doc)}
+
+
+async def _list_doc(request: Request, body: ListExport, with_photos: bool) -> tripdoc.ListDoc:
+    mine = {p.id: p for p in _db(request).list_places()}
+    places = [mine[i] for i in dict.fromkeys(body.place_ids) if i in mine]
+    if not places:
+        raise HTTPException(status_code=404, detail="There are no places here to export.")
+    name = " ".join(body.name.split()) or "Saved places"
+    doc = tripdoc.from_places(name, places, body.group, size=body.size)
+    if with_photos:
+        photos = await _first_photos(request, [p.id for p in places][:200])
+        cover = credit = None
+        if doc.cities:
+            country = next((p.country for p in places if p.city.strip() == doc.cities[0] and p.country), "")
+            found = await request.app.state.city_photos.get(doc.cities[0], country)
+            if found and (cover := await _image_data(cityphotos.image_url(found["photo"], 1700, 1500))):
+                credit = f"{found['name']} / Unsplash"
+        doc = tripdoc.from_places(name, places, body.group, lambda p: photos.get(p.id), cover, credit, body.size)
+    return doc
+
+
+@app.post("/v1/export/document", dependencies=[Auth])
+async def list_document(body: ListExport, request: Request) -> Response:
+    """A list of saved places as a PDF (Plus): designed (a cover, photos and notes) or printable (boxes to tick)."""
+    _require_plus(request)
+    doc = await _list_doc(request, body, with_photos=body.style == "designed")
+    return _pdf_response(await asyncio.to_thread(tripdoc.pdf, doc, body.style), doc.name)
+
+
+@app.post("/v1/export/text", dependencies=[Auth])
+async def list_text(body: ListExport, request: Request) -> dict:
+    """A list of saved places as text (Plus): rich text for Apple Notes, and Markdown for Notion."""
+    _require_plus(request)
+    doc = await _list_doc(request, body, with_photos=False)
+    return {"markdown": tripdoc.list_markdown(doc), "html": tripdoc.list_html(doc)}
 
 
 @app.get("/v1/city-photo", dependencies=[Auth])

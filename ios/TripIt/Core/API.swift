@@ -55,6 +55,11 @@ final class API: @unchecked Sendable {
         try await send("GET", path)
     }
 
+    /// The same for one made from what's sent, such as a list's PDF.
+    func data(_ path: String, posting body: [String: Any?]) async throws -> Data {
+        try await send("POST", path, body: body)
+    }
+
     /// For calls whose answer isn't needed (or is 204 No Content).
     func call(_ method: String, _ path: String, _ body: [String: Any?]? = nil) async throws {
         _ = try await send(method, path, body: body)

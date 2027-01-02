@@ -35,7 +35,7 @@ struct TripPlaces: View {
             }
             if trip.places.isEmpty {
                 EmptyState(symbol: "mappin.slash", title: "No places on this trip yet",
-                           text: "Add places from everything you've saved, or from one of your folders.")
+                           text: "Add places from everything you've saved, or from one of your lists.")
                     .listRowBackground(Color.clear)
             }
             if !suggested.isEmpty {

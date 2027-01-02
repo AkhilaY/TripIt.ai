@@ -370,7 +370,7 @@ private struct DeleteAccountSheet: View {
                         TextField("Type DELETE to confirm", text: $password).textInputAutocapitalization(.characters).autocorrectionDisabled()
                     }
                 } footer: {
-                    Text("This deletes your account and everything in it: saved places, folders, trips, bookings and photos. It can't be undone.")
+                    Text("This deletes your account and everything in it: saved places, lists, trips, bookings and photos. It can't be undone.")
                 }
                 if let error { Text(error).foregroundStyle(Theme.danger) }
                 Section {

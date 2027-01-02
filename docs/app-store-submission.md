@@ -81,18 +81,42 @@ These match the app's privacy manifest.
 
 - **Sign-in required:** Yes. Demo account: [email] / [password]. Create it with email sign-up and
   leave it on the free plan with saves to spare: the reviewer has to be able to find and buy Plus.
-- **Notes for the reviewer:**
+- **Notes for the reviewer** (4,000 characters max):
 
-> The Travel Edit saves places from social posts. To try it:
-> 1. Sign in with the demo account. A sample trip (Lisbon) is already in it.
-> 2. In Instagram, TikTok or Safari, tap Share on a post or page and choose The Travel Edit (it may be under
->    "More"). The first time, the app asks permission to read the post with AI (Anthropic's Claude), as
->    guideline 5.1.2 requires. The places appear in Library a few seconds later.
->    Test link if you don't have those apps: [a public TikTok/Instagram travel post URL]
-> 3. Trips: Library › + › New trip. Bookings: + › Add a booking (a screenshot of a confirmation works).
-> 4. Plus (unlimited video saves, and export of any list or trip) is an auto-renewing subscription bought in the app. Restore
->    is on the Plus screen. Accounts can be deleted in Profile › Delete account.
-> AI features are off until the person allows them. Profile › About › AI reading turns them off again.
+```
+WHAT IT DOES
+The Travel Edit turns travel posts into saved places and trip plans. Share a TikTok, Instagram or YouTube post, a screenshot or a map link, and the places in it are found, put on a map and filed by city. The attached video shows the whole app.
+
+SIGN IN
+Use the demo account above. No email code is needed. It already has two trips (London and Paris), saved places, bookings and events.
+
+HOW TO TRY IT
+1. Save a post: tap the white + next to the search bar and paste this public link: [PUBLIC POST LINK]. Or tap Share in Instagram or TikTok and choose Travel Edit (it may be under More).
+2. Trips: on Home, open London 2026. Places, Plan and Map are at the top.
+3. Calendar: Plans shows saved events, bookings and trip days.
+4. Invite: open a trip, tap ..., then Invite someone.
+5. Delete account: tap the round button at the top right, scroll to the bottom, then Delete account. This permanently removes the account and its data.
+
+AI (GUIDELINE 5.1.2(i))
+Before anything is sent, the app asks for permission and names the AI service: Anthropic's Claude. It is sent the post's link, caption, transcript and a few frames, screenshots and booking confirmations the person adds, and their saved places when they ask for a packing list or edits. Name, email and payment details are never sent. If they decline, nothing is sent and places can still be added by search or by hand. They can turn it off in Profile > AI reading.
+
+OTHER SERVICES
+Google Maps Platform (place details), Unsplash (city photos), Open-Meteo (weather), Sentry (crash reports), Resend (password reset emails), Fly.io (hosting). All are in the privacy policy.
+
+PLUS
+Optional auto-renewing subscription: $4.99 a month or $34.99 a year. The free plan includes 5 video saves a month. Plus adds unlimited video saves, making a trip from booking confirmations, and exporting lists and trips. Restore Purchases, Terms and Privacy are on the Plus screen.
+In TestFlight, sandbox purchases currently fail for us at Apple's sign-in step (AMSErrorDomain 100). Other developers report the same: developer.apple.com/forums/thread/856636. We contacted Apple Developer Support on December 23, 2026.
+
+SHARING
+There are no public profiles, feeds or chat. A trip is visible only to people invited to it, or to anyone given its link, until sharing is turned off.
+
+APPLE FEATURES
+Sign in with Apple, StoreKit, a share extension, MapKit, calendar and notifications.
+
+Tested on iPhone with iOS 26.6.
+```
+
+- **Attachment:** a screen recording that walks through the app (2 to 4 minutes, .mp4).
 
 ## 5. In-app purchases (create before submitting)
 

@@ -40,8 +40,8 @@ struct FolderView: View {
                     Text(Fmt.plural(inside.count, "place"))
                 }
                 if inside.isEmpty {
-                    EmptyState(symbol: "folder", title: "This folder is empty",
-                               text: "Add places from everything you've saved. A place can be in as many folders as you like.")
+                    EmptyState(symbol: "list.bullet", title: "This list is empty",
+                               text: "Add places from everything you've saved. A place can be on as many lists as you like.")
                         .listRowBackground(Color.clear)
                 } else {
                     Section {
@@ -63,7 +63,7 @@ struct FolderView: View {
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
                                     Task { await store.removeFromFolder(folder.id, place.id) }
-                                } label: { Label("Remove", systemImage: "folder.badge.minus") }
+                                } label: { Label("Remove", systemImage: "minus.circle") }
                             }
                             .contextMenu {
                                 Button { Task { await store.toggleStar(place) } } label: {
@@ -76,7 +76,7 @@ struct FolderView: View {
                                     ShareLink(item: url, subject: Text(place.name)) { Label("Share", systemImage: "square.and.arrow.up") }
                                 }
                                 Button(role: .destructive) { Task { await store.removeFromFolder(folder.id, place.id) } } label: {
-                                    Label("Remove from folder", systemImage: "folder.badge.minus")
+                                    Label("Remove from list", systemImage: "minus.circle")
                                 }
                             }
                         }
@@ -88,16 +88,21 @@ struct FolderView: View {
             .tripBackground()
             .animation(.snappy, value: shown.map(\.id))
             .navigationTitle(folder.name)
-            .searchable(text: $filter.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search this folder")
+            .searchable(text: $filter.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search this list")
             .refreshable { await store.reloadPlaces() }
             .toolbar {
                 Menu {
                     Button { name = folder.name; renaming = true } label: { Label("Rename", systemImage: "pencil") }
-                    Button(role: .destructive) { confirmDelete = true } label: { Label("Delete folder", systemImage: "trash") }
+                    if !inside.isEmpty {
+                        Button {
+                            if store.canExport("your lists") { sheet = .export(name: folder.name, sort.sorted(inside, from: location.current)) }
+                        } label: { Label("Export list", systemImage: "square.and.arrow.up.on.square") }
+                    }
+                    Button(role: .destructive) { confirmDelete = true } label: { Label("Delete list", systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis.circle") }
             }
             .sheet(item: $sheet) { $0.view.environment(store).environment(router) }
-            .alert("Rename folder", isPresented: $renaming) {
+            .alert("Rename list", isPresented: $renaming) {
                 TextField("Name", text: $name)
                 Button("Cancel", role: .cancel) {}
                 Button("Save") {
@@ -106,12 +111,12 @@ struct FolderView: View {
                 }
             }
             .confirmationDialog("Delete “\(folder.name)”? The places in it stay saved.", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete folder", role: .destructive) {
+                Button("Delete list", role: .destructive) {
                     Task { await store.deleteFolder(folder); dismiss() }
                 }
             }
         } else {
-            EmptyState(symbol: "folder", title: "Folder not found", text: "This folder was deleted.")
+            EmptyState(symbol: "list.bullet", title: "List not found", text: "This list was deleted.")
                 .frame(maxHeight: .infinity)
                 .background(Theme.background.ignoresSafeArea())
         }

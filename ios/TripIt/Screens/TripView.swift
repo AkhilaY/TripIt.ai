@@ -202,7 +202,7 @@ enum TripSheet: String, Identifiable {
         case .details: TripDetailsSheet(trip: trip)
         case .route: RouteSheet(trip: trip)
         case .people: PeopleSheet(trip: trip)
-        case .export: ExportSheet(trip: trip)
+        case .export: ExportSheet(source: .trip(trip))
         }
     }
 }

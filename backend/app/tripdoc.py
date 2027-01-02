@@ -1,4 +1,4 @@
-"""The whole trip as a document: the day-by-day plan with its flights, stays and tables.
+"""A trip as a document (the day-by-day plan with its flights, stays and tables), or a list of saved places.
 
 Three shapes, all from one Doc:
 - pdf(doc, "designed"): a cover, the bookings at a glance, then a page per day with photos and notes.
@@ -12,10 +12,10 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from html import escape
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Optional, Union
 
-from .exports import CATEGORY_NAMES
-from .models import Booking, TripDetail
+from .exports import CATEGORY_NAMES, maps_link
+from .models import Booking, Place, TripDetail
 
 FONTS = Path(__file__).parent / "static" / "fonts"
 KIND_LABELS = {"flight": "Flights", "hotel": "Stays", "reservation": "Tables", "tour": "Tours", "car": "Cars", "other": "Other bookings"}
@@ -32,6 +32,7 @@ class Stop:
     note: Optional[str] = None  # the person's own note, else what the post said
     photo: Optional[str] = None  # a URL or file path the PDF can load
     booked: Optional[str] = None  # "Table for 2 at 19:30 · Ref ZK4471"
+    link: Optional[str] = None  # the place on a map, for lists
 
 
 @dataclass
@@ -167,11 +168,64 @@ def from_trip(trip: TripDetail, photo: Callable[[object], Optional[str]] = lambd
     return Doc(trip.name, route, start, end, days, bookings, cover, cover_credit, size=size)
 
 
+# ---------- From a list of places ----------
+
+KIND_OF = {"cafe": "Café", "dessert": "Sweets", "attraction": "Sight", "activity": "Activity", "event": "Event", "other": ""}
+
+
+@dataclass
+class ListDoc:
+    """Saved places with no trip: one of your lists, or a city. In groups, by city or by type."""
+    name: str
+    groups: list[tuple[str, list[Stop]]]
+    cities: list[str]  # the one with the most places first
+    cover: Optional[str] = None
+    cover_credit: Optional[str] = None
+    size: str = "Letter"
+
+    @property
+    def count(self) -> str:
+        return _places(sum(len(stops) for _, stops in self.groups))
+
+    @property
+    def where(self) -> str:
+        """The cities, or how many when there are too many to name."""
+        return ", ".join(self.cities) if len(self.cities) <= 4 else f"{len(self.cities)} cities"
+
+
+def _places(n: int) -> str:
+    return f"{n} place" + ("" if n == 1 else "s")
+
+
+def from_places(name: str, places: list[Place], group: str = "city", photo: Callable[[Place], Optional[str]] = lambda p: None,
+                cover: Optional[str] = None, cover_credit: Optional[str] = None, size: str = "Letter") -> ListDoc:
+    """Keeps the order the places come in. group is "city" (the biggest first) or "type" (food, cafés, drinks…)."""
+    by_city: dict[str, list[Place]] = {}
+    for p in places:
+        by_city.setdefault(p.city.strip(), []).append(p)
+    cities = sorted((c for c in by_city if c), key=lambda c: -len(by_city[c]))
+
+    def stop(p: Place, *meta: Optional[str]) -> Stop:
+        note = " ".join((p.user_notes or p.summary or "").split()) or None
+        link = maps_link(p)
+        return Stop(name=" ".join((p.resolved_name or p.name).split()), area=" · ".join(x for x in meta if x) or None, note=note,
+                    photo=photo(p), link=link if link.startswith(("https://", "http://")) else None)
+
+    def kind(p: Place) -> str:
+        return KIND_OF.get(p.category.value, CATEGORY_NAMES.get(p.category.value, ""))
+    if group == "type":
+        groups = [(label, [stop(p, p.neighborhood, p.city if len(cities) > 1 else None) for p in places if p.category.value == key])
+                  for key, label in CATEGORY_NAMES.items()]
+    else:
+        groups = [(c or "Elsewhere", [stop(p, p.neighborhood, kind(p)) for p in by_city.get(c, [])]) for c in [*cities, ""]]
+    return ListDoc(name, [(t, stops) for t, stops in groups if stops], cities, cover, cover_credit, size)
+
+
 # ---------- PDF ----------
 
 def _fonts() -> str:
-    faces = [("Light", 300), ("Regular", 400), ("Medium", 500)]
-    return "".join(f"@font-face{{font-family:Jost;font-weight:{w};src:url('{(FONTS / f'Jost-{n}.ttf').as_uri()}')}}" for n, w in faces)
+    faces = [("Regular", 400), ("Medium", 500), ("SemiBold", 600)]
+    return "".join(f"@font-face{{font-family:Albert;font-weight:{w};src:url('{(FONTS / f'AlbertSans-{n}.ttf').as_uri()}')}}" for n, w in faces)
 
 
 def _t(s: Optional[str]) -> str:
@@ -179,7 +233,7 @@ def _t(s: Optional[str]) -> str:
 
 
 def _stats(doc: Doc) -> list[str]:
-    out = [f"{len(doc.days)} days", f"{doc.place_count} places"]
+    out = [f"{len(doc.days)} day" + ("" if len(doc.days) == 1 else "s"), _places(doc.place_count)]
     for kind in ("flight", "hotel", "reservation", "tour"):
         if n := doc.count(kind):
             out.append(f"{n} {KIND_LABELS[kind].lower() if n > 1 else KIND_ONE[kind].lower()}")
@@ -188,58 +242,68 @@ def _stats(doc: Doc) -> list[str]:
 
 DESIGNED_CSS = """
 @page { size: %(size)s; margin: 0.75in 0.75in 0.8in;
-  @bottom-left { content: "%(name)s"; font: 300 7.5pt Jost; color: #9A948F; letter-spacing: .06em }
-  @bottom-right { content: counter(page); font: 300 7.5pt Jost; color: #9A948F } }
+  @bottom-left { content: "%(name)s"; font: 400 7.5pt Albert; color: #9A948F; letter-spacing: .06em }
+  @bottom-right { content: counter(page); font: 400 7.5pt Albert; color: #9A948F } }
 @page cover { margin: 0; @bottom-left { content: none } @bottom-right { content: none } }
 * { box-sizing: border-box }
-body { font: 300 10pt/1.45 Jost; color: #19110B; margin: 0 }
-.cover { page: cover; height: %(height)s; position: relative; background: #F4F0EA; break-after: page }
-.cover .photo { height: 62%%; background-size: cover; background-position: center }
+body { font: 400 10pt/1.45 Albert; color: #19110B; margin: 0 }
+.cover { page: cover; height: %(height)s; position: relative; background: #FFF; break-after: page }
+.cover .photo { height: 62%%; background-repeat: no-repeat; background-size: cover; background-position: center }
 .cover .plain { height: 62%%; background: #19110B; color: #F4F0EA; padding: 0.9in 0.85in; }
-.cover .plain .mark { font: 300 9pt Jost; letter-spacing: .3em; text-transform: uppercase; opacity: .7 }
+.cover .plain .mark { font: 400 9pt Albert; letter-spacing: .3em; text-transform: uppercase; opacity: .7 }
 .cover .words { padding: 0.55in 0.85in 0 }
-.eyebrow { font: 400 7.5pt Jost; letter-spacing: .22em; text-transform: uppercase; color: #6F6A66 }
-.cover h1 { font: 300 44pt/1.05 Jost; margin: 10pt 0 10pt; letter-spacing: -.01em }
-.cover .route { font: 300 13pt Jost; color: #3B342F }
-.cover .stats { margin-top: 18pt; font: 400 8.5pt Jost; letter-spacing: .08em; text-transform: uppercase; color: #6F6A66 }
+.eyebrow { font: 500 7.5pt Albert; letter-spacing: .22em; text-transform: uppercase; color: #6F6A66 }
+.cover h1 { font: 600 42pt/1.05 Albert; margin: 10pt 0 10pt; letter-spacing: -.01em }
+.cover .route { font: 400 13pt Albert; color: #3B342F }
+.cover .stats { margin-top: 18pt; font: 500 8.5pt Albert; letter-spacing: .08em; text-transform: uppercase; color: #6F6A66 }
 .cover .stats span + span:before { content: "·"; margin: 0 7pt; color: #BDB6AF }
-.cover .credit { position: absolute; bottom: .45in; left: .85in; right: .85in; font: 300 7pt Jost; color: #9A948F }
+.cover .credit { position: absolute; bottom: .45in; left: .85in; right: .85in; font: 400 7pt Albert; color: #9A948F }
 .cover .credit .made { float: right; letter-spacing: .12em; text-transform: uppercase }
-h2 { font: 300 26pt/1.1 Jost; margin: 4pt 0 2pt; letter-spacing: -.005em }
+h2 { font: 600 25pt/1.1 Albert; margin: 4pt 0 2pt; letter-spacing: -.005em }
 .sub { color: #6F6A66; font-size: 10.5pt; margin-bottom: 16pt }
-h3 { font: 400 8pt Jost; letter-spacing: .2em; text-transform: uppercase; color: #6F6A66; margin: 20pt 0 6pt;
+h3 { font: 500 8pt Albert; letter-spacing: .2em; text-transform: uppercase; color: #6F6A66; margin: 20pt 0 6pt;
      padding-bottom: 6pt; border-bottom: .6pt solid #E6E3DF }
 .route-strip { display: flex; gap: 0; margin: 6pt 0 4pt }
 .route-strip div { flex: 1; border-top: 2pt solid #19110B; padding-top: 6pt; margin-right: 8pt }
-.route-strip b { font: 400 11pt Jost; display: block }
+.route-strip b { font: 500 11pt Albert; display: block }
 .route-strip span { color: #6F6A66; font-size: 8.5pt }
 .card { border: .6pt solid #E6E3DF; border-radius: 9pt; padding: 10pt 12pt; margin-bottom: 7pt; break-inside: avoid }
 .card .top { display: flex; justify-content: space-between; align-items: baseline }
-.card .title { font: 400 11pt Jost }
+.card .title { font: 500 11pt Albert }
 .card .when { color: #3B342F; margin-top: 1pt }
 .card .line { color: #6F6A66; font-size: 9pt }
-.ref { font: 400 7.5pt Jost; letter-spacing: .1em; text-transform: uppercase; color: #6F6A66; white-space: nowrap }
-.ref b { font-weight: 500; color: #19110B; letter-spacing: .06em }
+.ref { font: 500 7.5pt Albert; letter-spacing: .1em; text-transform: uppercase; color: #6F6A66; white-space: nowrap }
+.ref b { font-weight: 600; color: #19110B; letter-spacing: .06em }
 .day { break-before: page }
 .stop { display: flex; padding: 11pt 0; border-bottom: .6pt solid #E6E3DF; break-inside: avoid }
-.stop .time { width: 46pt; flex: none; font: 400 9pt Jost; padding-top: 2pt }
-.stop .time i { display: block; font: 300 7pt Jost; font-style: normal; color: #9A948F; letter-spacing: .04em }
+.stop .time { width: 46pt; flex: none; font: 500 9pt Albert; padding-top: 2pt }
+.stop .time i { display: block; font: 400 7pt Albert; font-style: normal; color: #9A948F; letter-spacing: .04em }
 .stop .body { flex: 1 }
-.stop .name { font: 400 12pt Jost }
+.stop .name { font: 500 12pt Albert }
 .stop .meta { color: #6F6A66; font-size: 8.5pt; margin-top: 1pt }
 .stop .note { margin-top: 5pt; font-size: 9.5pt; color: #3B342F }
 .stop .booked { display: inline-block; margin-top: 6pt; padding: 2pt 7pt; border-radius: 99pt; background: #EEF3EF;
-                color: #2F6B47; font: 400 7.5pt Jost; letter-spacing: .06em; text-transform: uppercase }
+                color: #2F6B47; font: 500 7.5pt Albert; letter-spacing: .06em; text-transform: uppercase }
 .stop .pic { width: 92pt; height: 70pt; flex: none; margin-left: 14pt; border-radius: 7pt; background-size: cover;
              background-position: center }
-.travel { margin: 8pt 0 2pt; padding: 8pt 12pt; border-radius: 9pt; background: #F4F0EA; font-size: 9pt }
-.travel b { font-weight: 400 }
-.pack { columns: 2; column-gap: 24pt }
+.travel { margin: 8pt 0 2pt; padding: 8pt 12pt; border-radius: 9pt; background: #F6F5F3; font-size: 9pt }
+.travel b { font-weight: 500 }
+.pack { columns: 2; column-gap: 24pt; margin-top: 14pt }
 .pack div { break-inside: avoid; margin-bottom: 10pt }
-.pack b { font: 400 9pt Jost; display: block; margin-bottom: 3pt }
+.pack b { font: 500 9pt Albert; display: block; margin-bottom: 3pt }
 .pack span { display: block; font-size: 9pt; color: #3B342F }
 .pack span:before { content: ""; display: inline-block; width: 7pt; height: 7pt; border: .7pt solid #9A948F;
                     border-radius: 2pt; margin-right: 6pt; vertical-align: -1pt }
+.list { margin-bottom: 20pt }
+.list h2 { margin-bottom: 8pt; break-after: avoid }
+.entry { display: flex; align-items: center; padding: 8pt 0; border-bottom: .6pt solid #E6E3DF; break-inside: avoid }
+.entry .pic { width: 50pt; height: 50pt; flex: none; margin-right: 13pt; border-radius: 7pt; background-size: cover;
+              background-position: center }
+.entry .body { flex: 1 }
+.entry .name { font: 600 11.5pt Albert }
+.entry .meta { color: #6F6A66; font-size: 9pt; margin-top: 1pt }
+.entry .note { font-size: 9.5pt; color: #3B342F; margin-top: 2pt }
+.entry a { flex: none; margin-left: 14pt; font-size: 9pt; color: #6F6A66 }
 """
 
 
@@ -308,22 +372,22 @@ def _designed(doc: Doc) -> str:
 
 PRINTABLE_CSS = """
 @page { size: %(size)s; margin: 0.55in 0.6in 0.6in;
-  @bottom-left { content: "%(name)s · Made with The Travel Edit"; font: 300 7pt Jost; color: #777 }
-  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 300 7pt Jost; color: #777 } }
-body { font: 400 8.6pt/1.35 Jost; color: #000; margin: 0 }
-h1 { font: 400 20pt Jost; margin: 0 }
-.top { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1.2pt solid #000; padding-bottom: 5pt }
+  @bottom-left { content: "%(name)s · Made with The Travel Edit"; font: 400 7pt Albert; color: #777 }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 400 7pt Albert; color: #777 } }
+body { font: 400 8.6pt/1.35 Albert; color: #000; margin: 0 }
+h1 { font: 600 20pt Albert; margin: 0 }
+.top { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.2pt solid #000; padding-bottom: 5pt }
 .top .r { text-align: right; color: #333 }
-h2 { font: 500 8pt Jost; letter-spacing: .16em; text-transform: uppercase; margin: 13pt 0 4pt }
+h2 { font: 600 8pt Albert; letter-spacing: .16em; text-transform: uppercase; margin: 13pt 0 4pt }
 table { width: 100%%; border-collapse: collapse }
 td, th { text-align: left; vertical-align: top; padding: 3.5pt 6pt 3.5pt 0; border-bottom: .5pt solid #BBB }
-th { font: 500 6.8pt Jost; letter-spacing: .12em; text-transform: uppercase; color: #555; border-bottom: .8pt solid #000 }
+th { font: 600 6.8pt Albert; letter-spacing: .12em; text-transform: uppercase; color: #555; border-bottom: .8pt solid #000 }
 tr { break-inside: avoid }
-td.t { width: 40pt; white-space: nowrap } td.k { width: 48pt; color: #444 } td.ref { width: 70pt; font-weight: 500 }
-td .n { font-weight: 500 } td .s { color: #444 }
+td.t { width: 40pt; white-space: nowrap } td.k { width: 48pt; color: #444 } td.ref { width: 70pt; font-weight: 600 }
+td .n { font-weight: 600 } td .s { color: #444 }
 .day { break-inside: avoid; margin-top: 9pt }
 .day .h { display: flex; justify-content: space-between; border-bottom: .8pt solid #000; padding-bottom: 2pt; margin-bottom: 1pt }
-.day .h b { font-weight: 500; font-size: 9.5pt } .day .h span { color: #444 }
+.day .h b { font-weight: 600; font-size: 9.5pt } .day .h span { color: #444 }
 .box { display: inline-block; width: 6.5pt; height: 6.5pt; border: .6pt solid #000; margin-right: 4pt; vertical-align: -.5pt }
 """
 
@@ -357,6 +421,41 @@ def _printable(doc: Doc) -> str:
     return "".join(out)
 
 
+def _list_designed(doc: ListDoc) -> str:
+    top = f'<div class="photo" style="background-image:url(\'{_t(doc.cover)}\')"></div>' if doc.cover \
+        else '<div class="plain"><div class="mark">The Travel Edit</div></div>'
+    credit = f"Cover photo: {_t(doc.cover_credit)}" if doc.cover_credit else ""
+    where = " · ".join(doc.cities) if len(doc.cities) <= 4 else doc.where
+    cities = f"<span>{len(doc.cities)} cities</span>" if len(doc.cities) > 1 else ""
+    out = [f'<section class="cover">{top}<div class="words"><div class="eyebrow">The Travel Edit</div><h1>{_t(doc.name)}</h1>'
+           f'<div class="route">{_t(where) if where != doc.name else ""}</div><div class="stats"><span>{doc.count}</span>{cities}</div></div>'
+           f'<div class="credit">{credit}<span class="made">Made with The Travel Edit</span></div></section>']
+    for title, stops in doc.groups:
+        rows = []
+        for s in stops:
+            pic = f'<div class="pic" style="background-image:url(\'{_t(s.photo)}\')"></div>' if s.photo else ""
+            meta = f'<div class="meta">{_t(s.area)}</div>' if s.area else ""
+            note = f'<div class="note">{_t(_short(s.note, 220))}</div>' if s.note else ""
+            link = f'<a href="{_t(s.link)}">Map</a>' if s.link else ""
+            rows.append(f'<div class="entry">{pic}<div class="body"><div class="name">{_t(s.name)}</div>{meta}{note}</div>{link}</div>')
+        out.append(f'<section class="list"><h2>{_t(title)}</h2>{"".join(rows)}</section>')
+    return "".join(out)
+
+
+def _list_printable(doc: ListDoc) -> str:
+    out = [f'<div class="top"><h1>{_t(doc.name)}</h1><div class="r">{_t(_summary(doc))}</div></div>']
+    for title, stops in doc.groups:
+        rows = "".join(f'<tr><td style="width:36%"><span class="box"></span><span class="n">{_t(s.name)}</span></td>'
+                       f'<td class="s" style="width:24%">{_t(s.area)}</td><td class="s">{_t(_short(s.note or "", 150))}</td></tr>' for s in stops)
+        out.append(f'<div class="day" style="break-inside:auto"><div class="h" style="break-after:avoid"><b>{_t(title)}</b>'
+                   f'<span>{_places(len(stops))}</span></div><table>{rows}</table></div>')
+    return "".join(out)
+
+
+def _summary(doc: ListDoc) -> str:
+    return " · ".join(x for x in (doc.count, doc.where if doc.where != doc.name else "") if x)
+
+
 def _short(s: str, n: int) -> str:
     return s if len(s) <= n else s[: n - 1].rsplit(" ", 1)[0] + "…"
 
@@ -379,15 +478,23 @@ def _legs(doc: Doc) -> list[tuple[str, str]]:
     return out
 
 
-def html(doc: Doc, style: str = "designed") -> str:
+def _css_text(s: str) -> str:
+    """A name inside a CSS string, where HTML escapes would print as they are."""
+    return re.sub(r"[^\w .,·–-]", lambda m: f"\\{ord(m[0]):x} ", s)
+
+
+def html(doc: Union[Doc, ListDoc], style: str = "designed") -> str:
     css = (PRINTABLE_CSS if style == "printable" else DESIGNED_CSS) % {
-        "size": doc.size, "height": "297mm" if doc.size == "A4" else "11in", "name": _t(doc.name).replace('"', "'")}
-    body = _printable(doc) if style == "printable" else _designed(doc)
+        "size": doc.size, "height": "297mm" if doc.size == "A4" else "11in", "name": _css_text(doc.name)}
+    if isinstance(doc, ListDoc):
+        body = _list_printable(doc) if style == "printable" else _list_designed(doc)
+    else:
+        body = _printable(doc) if style == "printable" else _designed(doc)
     return f'<!doctype html><html><head><meta charset="utf-8"><title>{_t(doc.name)}</title>' \
            f"<style>{_fonts()}{css}</style></head><body>{body}</body></html>"
 
 
-def pdf(doc: Doc, style: str = "designed") -> bytes:
+def pdf(doc: Union[Doc, ListDoc], style: str = "designed") -> bytes:
     from weasyprint import HTML  # imported here: it loads Pango, which only the PDF route needs
     return HTML(string=html(doc, style)).write_pdf()
 
@@ -457,3 +564,35 @@ def clip_html(doc: Doc) -> str:
             out.append(f"<p>{inline(line)}</p>")
     out += ["</ul>"] * depth
     return "<meta charset='utf-8'>" + "".join(out)
+
+
+def list_markdown(doc: ListDoc) -> str:
+    """For Notion: a to-do for each place, with its map link, and your note under it."""
+    out = [f"# {doc.name}", _summary(doc), ""]
+    for title, stops in doc.groups:
+        out.append(f"## {title}")
+        for s in stops:
+            link = f"[Map]({s.link.replace('(', '%28').replace(')', '%29')})" if s.link else ""
+            rest = " · ".join(x for x in (s.area, link) if x)
+            out.append(f"- [ ] **{s.name}**" + (f" — {rest}" if rest else ""))
+            if s.note:
+                out.append(f"  - {_short(s.note, 220)}")
+        out.append("")
+    out.append("— Made with The Travel Edit")
+    return "\n".join(out) + "\n"
+
+
+def list_html(doc: ListDoc) -> str:
+    """For Apple Notes: a bullet for each place, with your note and a map link on the lines under it."""
+    out = [f"<h1>{_t(doc.name)}</h1><p>{_t(_summary(doc))}</p>"]
+    for title, stops in doc.groups:
+        out.append(f"<h2>{_t(title)}</h2><ul>")
+        for s in stops:
+            lines = [f"<b>{_t(s.name)}</b>" + (f" — {_t(s.area)}" if s.area else "")]
+            if s.note:
+                lines.append(_t(_short(s.note, 220)))
+            if s.link:
+                lines.append(f'<a href="{_t(s.link)}">Open in Maps</a>')
+            out.append(f"<li>{'<br>'.join(lines)}</li>")
+        out.append("</ul>")
+    return "<meta charset='utf-8'>" + "".join(out) + "<p>— Made with The Travel Edit</p>"

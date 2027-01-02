@@ -776,6 +776,15 @@ class PlaceIds(BaseModel):
     place_ids: list[str] = Field(min_length=1, max_length=500)
 
 
+class ListExport(BaseModel):
+    """Saved places to export without a trip: one of your lists, or a city. In the order they should appear."""
+    name: str = Field(min_length=1, max_length=120)
+    place_ids: list[str] = Field(min_length=1, max_length=1000)
+    group: Literal["city", "type"] = "city"
+    style: Literal["designed", "printable"] = "designed"
+    size: Literal["Letter", "A4"] = "Letter"
+
+
 class NewTripRequest(BaseModel):
     """A trip made on purpose: its cities (any number, or none yet), a length, the saved places to go to, and who plans
     it. With stops, the first is the trip's city and each gets its days, in order."""

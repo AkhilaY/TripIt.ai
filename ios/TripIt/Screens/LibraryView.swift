@@ -657,6 +657,7 @@ enum LibrarySheet: Identifiable {
     case folders([String])
     case trips([String])
     case newTrip([String], String?)
+    case export(name: String, [Place])
     case pick(title: String, exclude: Set<String>, confirm: String, onDone: ([String]) async -> Void)
 
     var id: String {
@@ -664,6 +665,7 @@ enum LibrarySheet: Identifiable {
         case .folders(let ids): "folders" + ids.joined()
         case .trips(let ids): "trips" + ids.joined()
         case .newTrip(let ids, let folder): "new" + ids.joined() + (folder ?? "")
+        case .export(let name, _): "export" + name
         case .pick(let title, _, _, _): "pick" + title
         }
     }
@@ -673,6 +675,7 @@ enum LibrarySheet: Identifiable {
         case .folders(let ids): FolderPickerSheet(placeIds: ids)
         case .trips(let ids): TripPickerSheet(placeIds: ids)
         case .newTrip(let ids, let folder): NewTripSheet(placeIds: ids, folderId: folder)
+        case .export(let name, let places): ExportSheet(source: .places(name: name, places))
         case .pick(let title, let exclude, let confirm, let onDone):
             PlacePickerSheet(title: title, exclude: exclude, confirm: confirm, onDone: onDone)
         }
@@ -680,7 +683,7 @@ enum LibrarySheet: Identifiable {
 }
 
 extension View {
-    /// Swipe to star or delete; press and hold to file a place in a folder or trip.
+    /// Swipe to star or delete; press and hold to add a place to a list or trip.
     func placeActions(_ place: Place, onDelete: @escaping () -> Void, sheet: Binding<LibrarySheet?>) -> some View {
         modifier(PlaceActions(place: place, onDelete: onDelete, sheet: sheet))
     }
@@ -707,7 +710,7 @@ private struct PlaceActions: ViewModifier {
                 Button { Task { await store.toggleStar(place) } } label: {
                     Label(place.mustDo ? "Remove star" : "Star", systemImage: place.mustDo ? "star.slash" : "star")
                 }
-                Button { sheet = .folders([place.id]) } label: { Label("Folders…", systemImage: "folder") }
+                Button { sheet = .folders([place.id]) } label: { Label("Add to a list…", systemImage: "list.bullet") }
                 Button { sheet = .trips([place.id]) } label: { Label("Add to a trip…", systemImage: "airplane") }
                 if let url = place.directionsURL {
                     Button { Links.open(url) } label: { Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") }
@@ -739,7 +742,7 @@ struct FolderStrip: View {
                             .fill(Theme.fill)
                             .frame(width: 128, height: 128)
                             .overlay(Image(systemName: "plus").font(Theme.text(.title2)).foregroundStyle(Theme.secondary))
-                        Text("New folder").font(Theme.text(.subheadline))
+                        Text("New list").font(Theme.text(.subheadline))
                         Text(folders.isEmpty ? "e.g. Date night, Brunch" : "Name it anything")
                             .font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
                     }

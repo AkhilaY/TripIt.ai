@@ -3733,6 +3733,46 @@ def test_trip_document_text_and_calendar_with_bookings(client, monkeypatch):
     assert client.get(f"/v1/trips/{trip_id}/text", headers=owner).status_code == 402
 
 
+def test_export_a_list_or_a_city_without_a_trip(client, monkeypatch):
+    import app.main as main
+
+    async def nothing(*args, **kwargs):  # no network in tests
+        return None
+    monkeypatch.setattr(main, "_image_data", nothing)
+    monkeypatch.setattr(main, "fetch_photo_bytes", nothing)
+    owner = signup(client, "me@x.com", "secret")  # the owner has Plus
+    ids = []
+    for name, city in (("Carette", "Paris"), ("Eve", "London"), ("Monmouth <Coffee> & Co", "London")):
+        r = client.post("/v1/places", json={"name": name, "city": city}, headers=owner)
+        assert r.status_code == 201, r.text
+        ids.append(r.json()["place"]["id"])
+    client.patch(f"/v1/places/{ids[1]}", json={"user_notes": "Go early,\nit fills up."}, headers=owner)
+
+    body = {"name": "Cafés & bars", "place_ids": ids + ["someone-elses", ids[0]]}
+    text = client.post("/v1/export/text", json=body, headers=owner).json()
+    md = text["markdown"]
+    assert md.startswith("# Cafés & bars\n3 places · London, Paris")
+    assert md.index("## London") < md.index("**Eve**") < md.index("## Paris") < md.index("**Carette**")
+    assert md.count("- [ ] ") == 3 and "[Map](https://" in md and "  - Go early, it fills up." in md
+    assert "Monmouth &lt;Coffee&gt; &amp; Co" in text["html"] and "Go early, it fills up.<br><a href=" in text["html"]
+    by_type = client.post("/v1/export/text", json={**body, "group": "type"}, headers=owner).json()["markdown"]
+    assert "## London" not in by_type and "London" in by_type
+
+    for style in ("designed", "printable"):
+        pdf = client.post("/v1/export/document", json={**body, "style": style}, headers=owner)
+        assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+        assert 'filename="Cafs  bars.pdf"' in pdf.headers["content-disposition"]
+    assert client.post("/v1/export/text", json={**body, "place_ids": []}, headers=owner).status_code == 422
+
+    code = client.post("/v1/admin/invites", json={"note": "Sam"}, headers=owner).json()["code"]
+    other = signup(client, "b@x.com", code)
+    monkeypatch.setattr(main, "_plan", lambda request, user: SimpleNamespace(plan="plus"))
+    assert client.post("/v1/export/text", json=body, headers=other).status_code == 404  # never someone else's places
+    monkeypatch.setattr(main, "_plan", lambda request, user: SimpleNamespace(plan="free"))
+    for path in ("/v1/export/text", "/v1/export/document"):
+        assert client.post(path, json=body, headers=owner).status_code == 402
+
+
 def test_calendar_export_of_bookings_without_an_itinerary(client):
     trip_id = import_reel(client)["trip_id"]
     client.post(f"/v1/trips/{trip_id}/bookings", json={"kind": "tour", "title": "Statue of Liberty", "start_at": "2026-11-07"}, headers=H)

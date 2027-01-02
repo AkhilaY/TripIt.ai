@@ -306,6 +306,13 @@ final class Store {
 
     // MARK: Plan
 
+    /// Exporting is part of Plus: true when you have it, otherwise shows the upgrade screen.
+    func canExport(_ what: String) -> Bool {
+        if plan?.isPlus == true { return true }
+        paywall = PaywallRequest(link: nil, message: "Export \(what) to a PDF, Notes or Notion with Plus.")
+        return false
+    }
+
     /// Your plan and this month's video saves; on Plus, saves the post you shared while out of free saves.
     func loadPlan() async {
         guard let fresh: PlanInfo = try? await api.get("/v1/me/plan") else { return }
@@ -402,7 +409,7 @@ final class Store {
         do {
             try await api.call("DELETE", "/v1/folders/\(folder.id)")
             await reloadPlaces()
-            show("Folder deleted. Its places are still saved.")
+            show("List deleted. Its places are still saved.")
         } catch { fail(error) }
     }
 

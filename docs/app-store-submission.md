@@ -15,23 +15,23 @@ build you submit.
   - User-generated content and social media: no. There's no public feed; trips are shared only with people invited.
   - Shared location: no. A shared trip shows its plan, not where anyone is.
   - Unrestricted web access: no. Links open one page at a time; there's no browser to type an address into.
-- **Support URL:** https://[your Fly domain]/support
-- **Privacy policy URL:** https://[your Fly domain]/privacy
+- **Support URL:** https://my-tripit.fly.dev/support
+- **Privacy policy URL:** https://my-tripit.fly.dev/privacy
 - **Marketing URL (optional):** leave blank for now
 
 ## 2. Description
 
 **Promotional text (170 characters max, can be changed without a review):**
-Share a TikTok or Instagram post and every place in it is saved to your map, filed by city, ready to plan.
+Share a TikTok or Instagram post and the places in it are saved to your map, filed by city, ready to plan.
 
 **Description:**
 
-Found the perfect café on TikTok? A rooftop bar on Instagram? Share the post to The Travel Edit and every
-place in it is saved: found on the map, filed by city, with what the post said about it.
+Found the perfect café on TikTok? A rooftop bar on Instagram? Share the post to The Travel Edit and the
+places in it are saved: found on the map, filed by city, with what the post said about them.
 
 SAVE FROM ANYWHERE
 • Share TikTok, Instagram and YouTube posts, screenshots or map links
-• Every place is found and filed by city automatically
+• Places are found and filed by city automatically
 • Search and add places by hand at any time
 
 PLAN TRIPS THAT WORK
@@ -43,20 +43,20 @@ PLAN TRIPS THAT WORK
 PACK AND GO
 • A packing list made for your days and the weather, with a city filter on multi-city trips
 • Reminders a week before, the night before, when to leave for the airport and each morning's plan
-• Export a trip as a designed PDF, to Notes or Notion, or to your calendar (Plus)
+• Export any list or trip as a designed PDF, or to Notes or Notion (Plus)
 
 THE EDIT
 • A daily magazine of ideas from what you've saved, free for everyone
 
 PLUS
-Unlimited video saves and trip export. Screenshots and map links stay free on every plan.
+Unlimited video saves, and export of any list or trip. Screenshots and map links stay free on every plan.
 Plus is an auto-renewing subscription, monthly or yearly. Payment is charged to your Apple ID and renews
-unless you cancel at least 24 hours before the end of the period. Manage it in Settings › Apple ID ›
+unless you cancel at least 24 hours before the end of the period. Manage it in Settings › your name ›
 Subscriptions.
-Terms: https://[your Fly domain]/terms · Privacy: https://[your Fly domain]/privacy
+Terms: https://my-tripit.fly.dev/terms · Privacy: https://my-tripit.fly.dev/privacy
 
-**Keywords (100 characters max, comma separated, no spaces):**
-travel,trip planner,itinerary,tiktok,instagram,saved places,map,packing list,bookings,city guide
+**Keywords (100 characters max, comma separated, no spaces after commas; no other companies' names, guideline 2.3.7):**
+itinerary,trip planner,vacation,map,packing list,bookings,city guide,restaurants,wishlist,cafes
 
 ## 3. App privacy ("nutrition label")
 
@@ -90,7 +90,7 @@ These match the app's privacy manifest.
 >    guideline 5.1.2 requires. The places appear in Library a few seconds later.
 >    Test link if you don't have those apps: [a public TikTok/Instagram travel post URL]
 > 3. Trips: Library › + › New trip. Bookings: + › Add a booking (a screenshot of a confirmation works).
-> 4. Plus (unlimited video saves, trip export) is an auto-renewing subscription bought in the app. Restore
+> 4. Plus (unlimited video saves, and export of any list or trip) is an auto-renewing subscription bought in the app. Restore
 >    is on the Plus screen. Accounts can be deleted in Profile › Delete account.
 > AI features are off until the person allows them. Profile › About › AI reading turns them off again.
 
@@ -104,7 +104,7 @@ These match the app's privacy manifest.
 ## 6. Screenshots
 
 Made with `ios/scripts/screenshots/render.js` (6.9", 1320 × 2868), on the app icon's sunset. The app is iPhone only, so no iPad screenshots. Suggested order, each with a one-line caption:
-1. Share a post → places saved ("Every place from every post")
+1. Share a post → places saved ("Save the places from any post")
 2. Library by city ("Filed by city, automatically")
 3. Trip plan with a flight and hotel ("Plan around your bookings")
 4. Boarding pass on Home ("Your next trip, at a glance")

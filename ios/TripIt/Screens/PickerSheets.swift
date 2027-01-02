@@ -41,7 +41,7 @@ struct PlaceChecklist: View {
         switch scope {
         case .everything: "tray.full"
         case .city: "building.2"
-        case .folder: "folder"
+        case .folder: "list.bullet"
         }
     }
 
@@ -68,7 +68,7 @@ struct PlaceChecklist: View {
                         }
                     }
                     if !store.folders.isEmpty {
-                        Picker("Folders", selection: $scope) {
+                        Picker("Lists", selection: $scope) {
                             ForEach(store.folders) { Text($0.name).tag(Scope.folder($0.id)) }
                         }
                     }
@@ -162,7 +162,7 @@ struct FolderPickerSheet: View {
         NavigationStack {
             List {
                 Section {
-                    Button { name = ""; naming = true } label: { Label("New folder", systemImage: "folder.badge.plus") }
+                    Button { name = ""; naming = true } label: { Label("New list", systemImage: "plus") }
                 }
                 Section {
                     ForEach(store.folders) { folder in
@@ -178,7 +178,7 @@ struct FolderPickerSheet: View {
                             }
                         } label: {
                             HStack {
-                                SymbolTile(symbol: "folder.fill", color: Theme.gold)
+                                SymbolTile(symbol: "list.bullet", color: Theme.gold)
                                 VStack(alignment: .leading) {
                                     Text(folder.name).foregroundStyle(Theme.label)
                                     Text(Fmt.plural(folder.placeCount, "place")).font(Theme.text(.caption)).foregroundStyle(Theme.secondary)
@@ -193,10 +193,10 @@ struct FolderPickerSheet: View {
                 }
             }
             .tripBackground()
-            .navigationTitle(single.map { "Folders for \($0.name)" } ?? "Add to a folder")
+            .navigationTitle(single.map { "Lists for \($0.name)" } ?? "Add to a list")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .alert("New folder", isPresented: $naming) {
+            .alert("New list", isPresented: $naming) {
                 TextField("e.g. Date night", text: $name)
                 Button("Cancel", role: .cancel) {}
                 Button("Create") {

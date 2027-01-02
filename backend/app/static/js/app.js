@@ -5659,10 +5659,18 @@ async function onAction(act, el) {
         body: () => `<div class="section">${st.temp ? `<div class="group"><div class="copyline"><code class="bigcode">${esc(st.temp.password)}</code>
             <button class="copybtn" data-act="copy" data-value="${esc(st.temp.password)}" aria-label="Copy password">Copy</button></div></div>
             <div class="section-f">A temporary password for ${esc(st.temp.email)}. They can change it in their Profile after signing in.</div>` : ''}
-          <div class="group tiles">${st.users.map((u) => `<div class="row"><span class="main"><span class="t">${esc(u.email)}</span>
-            <span class="s">${u.is_admin ? 'Owner' : `Joined ${esc(new Date(u.created_at).toLocaleDateString())}`}</span></span>
+          <div class="group tiles">${st.users.map((u) => `<div class="row" style="flex-wrap:wrap"><span class="main" style="flex:1 0 100%"><span class="t">${esc(u.email)}</span>
+            <span class="s">${u.is_admin ? 'Owner' : `${u.plan === 'plus' ? 'Plus · ' : ''}Joined ${esc(new Date(u.created_at).toLocaleDateString())}`}</span></span>
+            ${u.is_admin ? '' : u.plan !== 'plus' ? `<button class="linkbtn" data-act="setplan" data-id="${u.id}" data-plan="plus">Give Plus</button>`
+              : u.plus_given ? `<button class="linkbtn" data-act="setplan" data-id="${u.id}" data-plan="free">Remove Plus</button>` : ''}
             ${u.is_admin ? '' : `<button class="linkbtn" data-act="resetpw" data-id="${u.id}" data-email="${esc(u.email)}">Reset password</button>`}</div>`).join('')}</div></div>`,
         ok() { closeSheet(); } });
+      return;
+    }
+    case 'setplan': {
+      const { plan } = await api(`/v1/admin/users/${el.dataset.id}/plan`, { method: 'PUT', body: { plan: el.dataset.plan } });
+      S.sheet.st.users = await api('/v1/admin/users'); renderOverlay();
+      toast(plan === 'plus' ? 'Plus is on for this account' : 'Back on the free plan');
       return;
     }
     case 'resetpw': {
@@ -5862,7 +5870,7 @@ async function start() {
   if (location.pathname === '/share') {
     const params = new URLSearchParams(location.search);
     const shared = params.get('url') || params.get('text') || '';
-    history.replaceState(null, '', '/#/');
+    history.replaceState(null, '', '/app#/');
     if (shared) await submitLink(shared, params.get('text'));
   }
   try { await loadJobs(); } catch { /* shown by the views */ }

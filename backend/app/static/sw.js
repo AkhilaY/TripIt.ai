@@ -9,7 +9,7 @@ const LIMITS = { [PHOTOS]: 800, [TILES]: 2500, [DATA]: 300 };
 const NETWORK_TIMEOUT_MS = 6000;
 
 const SHELL_FILES = [
-  '/', '/styles.css', '/manifest.webmanifest',
+  '/app', '/styles.css', '/manifest.webmanifest',
   '/js/app.js', '/js/api.js', '/js/icons.js', '/js/hours.js', '/js/map.js', '/js/pwa.js', '/js/drag.js', '/js/images.js',
   '/vendor/leaflet/leaflet.css', '/vendor/leaflet/leaflet.js',
   '/vendor/inter/inter-latin-wght-normal.woff2', '/vendor/inter/inter-latin-ext-wght-normal.woff2',
@@ -73,7 +73,7 @@ async function networkFirst(event, cacheName) {
     const cached = await cachedPromise;
     if (cached) return offlineCopy(cached);
     if (request.mode === 'navigate') {
-      const shell = await caches.match('/', { cacheName: SHELL });
+      const shell = await caches.match('/app', { cacheName: SHELL });
       if (shell) return shell;
     }
     return new Response(JSON.stringify({ detail: 'You’re offline, and this hasn’t been saved on your phone yet.' }), {
@@ -103,7 +103,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname === '/sw.js' || url.pathname.includes('/export.') || url.pathname.endsWith('/trip.ics') || url.pathname.endsWith('/trip.kml')) return;
   if (/^\/v1\/places\/[^/]+\/photos\//.test(url.pathname)) { event.respondWith(cacheFirst(event, PHOTOS)); return; }
   if (url.pathname.startsWith('/v1/') || url.pathname.startsWith('/s/')) { event.respondWith(networkFirst(event, DATA)); return; }
-  if (request.mode === 'navigate') { event.respondWith(networkFirst(event, url.pathname === '/' ? SHELL : DATA)); return; }
+  if (request.mode === 'navigate') { event.respondWith(networkFirst(event, url.pathname === '/app' ? SHELL : DATA)); return; }
   event.respondWith(caches.match(request, { ignoreSearch: true }).then((cached) => cached || fetch(request).then((response) => {
     if (response.ok) event.waitUntil(store(SHELL, request, response.clone()));
     return response;

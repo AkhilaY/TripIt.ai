@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import date, datetime, timedelta, timezone
 import time
 from types import SimpleNamespace
@@ -480,10 +481,22 @@ def test_rename_and_delete_trip(client):
 
 
 def test_web_app_is_served(client):
-    r = client.get("/")
-    assert r.status_code == 200 and "<title>The Travel Edit</title>" in r.text
+    r = client.get("/app")
+    assert r.status_code == 200 and "<title>The Travel Edit</title>" in r.text and "/js/app.js" in r.text
     assert client.get("/share?url=https://vm.tiktok.com/x").status_code == 200
     assert client.get("/manifest.webmanifest").status_code == 200
+
+
+def test_home_page_links_to_the_app_store_once_it_is_there(client):
+    page = client.get("/").text
+    assert "Coming soon to iPhone" in page and "{{" not in page and "apps.apple.com" not in page
+    for path in re.findall(r'(?:src|href)="(/[^"]+)"', page):
+        assert client.get(path).status_code == 200, path
+    from app.main import app, get_settings
+    settings = app.dependency_overrides.get(get_settings, get_settings)()
+    app.dependency_overrides[get_settings] = lambda: settings.model_copy(update={"app_store_id": "123456"})
+    page = client.get("/").text
+    assert page.count("https://apps.apple.com/app/id123456") == 2 and "app-id=123456" in page and "Coming soon" not in page
 
 
 # ---------- Units ----------
@@ -3504,6 +3517,7 @@ def test_free_plan_video_saves_then_plus(client):
     assert client.get("/v1/me/plan", headers=b).json()["video_saves_limit"] is None
     assert client.post("/v1/jobs", json={"url": "https://www.tiktok.com/@x/video/99"}, headers=b).status_code == 202
     assert next(u for u in client.get("/v1/admin/users", headers=owner).json() if u["id"] == b_id)["plan"] == "plus"
+    assert next(u for u in client.get("/v1/admin/users", headers=owner).json() if u["id"] == b_id)["plus_given"] is True
 
 
 def test_google_photos_are_fetched_once_then_served_from_disk(client):

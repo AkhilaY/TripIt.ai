@@ -739,7 +739,8 @@ async def delete_account(body: PasswordCheck, request: Request) -> Response:
 async def admin_users(request: Request) -> list[dict]:
     _admin(request)
     return [{"id": u.id, "email": u.email, "name": u.name, "is_admin": u.is_admin, "created_at": u.created_at,
-             "plan": _db(request).user_plan(u.id)}
+             "plan": (plan := _db(request).user_plan(u.id)),
+             "plus_given": plan == "plus" and _db(request).plus_expires_at(u.id) is None}  # by you, not bought
             for u in _accounts(request).list_users()]
 
 
@@ -2623,6 +2624,25 @@ def _static_version() -> str:
 async def service_worker() -> Response:
     body = (STATIC_DIR / "sw.js").read_text().replace("__VERSION__", _static_version())
     return Response(body, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+async def home_page(request: Request, settings: Annotated[Settings, Depends(get_settings)]) -> HTMLResponse:
+    """What the app is, with a link to it once it's on the App Store."""
+    store = settings.app_store_id.strip()
+    store = store if store.isdigit() else ""
+    get = (f'<a class="btn" href="https://apps.apple.com/app/id{store}">Get it on the App Store</a>' if store
+           else '<span class="btn soon">Coming soon to iPhone</span>')
+    page = (STATIC_DIR / "home.html").read_text()
+    page = page.replace("{{banner}}", f'<meta name="apple-itunes-app" content="app-id={store}">' if store else "")
+    page = page.replace("{{get}}", get).replace("{{origin}}", html.escape(_origin(request), quote=True))
+    return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/app", include_in_schema=False)
+async def web_app() -> FileResponse:
+    """The app in a browser (it used to be the home page)."""
+    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/share", include_in_schema=False)

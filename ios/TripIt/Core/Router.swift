@@ -68,11 +68,15 @@ final class Router {
     }
     /// The open tab is on its first page, with nothing pushed.
     var atRoot: Bool { path.isEmpty }
-    /// Trips whose header is dark (a photo, or a dark pass), so the clock over it is white.
+    /// Trips whose header is dark (a photo, or a dark pass) and places whose photo is under the clock, so it's white there.
     var darkTrips: Set<String> = []
-    var onDarkTrip: Bool {
-        if case .trip(let id)? = path.last { return darkTrips.contains(id) }
-        return false
+    var darkPlaces: Set<String> = []
+    var underDark: Bool {
+        switch path.last {
+        case .trip(let id)?: darkTrips.contains(id)
+        case .place(let id, _)?: darkPlaces.contains(id)
+        default: false
+        }
     }
     var showProfile = false
     var profilePath: [Route] = []

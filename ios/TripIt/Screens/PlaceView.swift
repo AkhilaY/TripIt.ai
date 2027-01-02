@@ -823,6 +823,8 @@ struct DirectionsButton: View {
 private struct Hero: View {
     let place: Place
     @State private var page = 0
+    @State private var underClock = true  // not scrolled away from the top yet
+    @Environment(Router.self) private var router
 
     var body: some View {
         let photos = place.photos
@@ -867,7 +869,12 @@ private struct Hero: View {
         .frame(maxWidth: .infinity)
         .overlay(alignment: .top) {
             // keeps the status bar and buttons readable over a bright photo
-            LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom).frame(height: 110).allowsHitTesting(false)
+            LinearGradient(colors: [.black.opacity(page < photos.count ? 0.5 : 0), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: 110).allowsHitTesting(false)
+        }
+        .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY > 70 } action: { underClock = $0 }
+        .onChange(of: underClock && page < photos.count, initial: true) { _, dark in
+            if dark { router.darkPlaces.insert(place.id) } else { router.darkPlaces.remove(place.id) }
         }
     }
 }

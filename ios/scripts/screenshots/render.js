@@ -6,7 +6,7 @@ const {chromium}=require('playwright');const fs=require('fs');
 const uri=f=>'data:image/png;base64,'+fs.readFileSync(f).toString('base64');
 const font=(w,f)=>`@font-face{font-family:A;font-weight:${w};src:url(data:font/ttf;base64,${fs.readFileSync(f).toString('base64')})}`;
 const fonts=font(400,__dirname+'/../../Shared/Fonts/AlbertSans-Regular.ttf')+font(500,__dirname+'/../../Shared/Fonts/AlbertSans-Medium.ttf')+font(600,__dirname+'/../../Shared/Fonts/AlbertSans-SemiBold.ttf');
-const shots=[['found','Every place<br>from every post','dark'],['library','Filed by city,<br>automatically','dark'],['plan','Plan around<br>your bookings','dark'],
+const shots=[['found','Save the places<br>from any post','dark'],['library','Filed by city,<br>automatically','dark'],['plan','Plan around<br>your bookings','dark'],
  ['home','Your next trip,<br>at a glance','dark'],['packing','Packed for<br>the weather','dark'],['edit','A daily edit<br>of ideas','light']];
 const bar=c=>{const k=c==='light'?'#fff':'#000';return `<svg style="position:absolute;left:0;top:0;width:100%" viewBox="0 0 402 62"><text x="59" y="33" text-anchor="middle" dominant-baseline="middle" font-family="A" font-weight="600" font-size="17" fill="${k}">9:41</text>
 <g fill="${k}"><rect x="289" y="31" width="3.2" height="5" rx="1"/><rect x="294" y="28.5" width="3.2" height="7.5" rx="1"/><rect x="299" y="26" width="3.2" height="10" rx="1"/><rect x="304" y="23.5" width="3.2" height="12.5" rx="1"/></g>

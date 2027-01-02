@@ -322,9 +322,10 @@ struct TravelHome: View {
     // MARK: Weather and formatting
 
     private func loadWeather() async {
-        let coordinate = location.current?.coordinate ?? detail?.dayPlaces(day).first(where: \.isLocated)?.coordinate
-            ?? detail?.places.first(where: \.isLocated)?.coordinate
-        guard let c = coordinate else { return }
+        // Where you are, once you're in the trip's city (100 km); until then the city's own weather, not home's.
+        let there = detail?.dayPlaces(day).first(where: \.isLocated) ?? detail?.places.first(where: \.isLocated)
+        let arrived = there.map { ($0.distance(from: location.current) ?? .infinity) < 100_000 } ?? true
+        guard let c = (arrived ? location.current?.coordinate : nil) ?? there?.coordinate else { return }
         weather = try? await API.shared.get("/v1/weather/today?lat=\(c.latitude)&lon=\(c.longitude)&on=\(Fmt.iso(Date()))", as: WeatherToday?.self)
     }
 

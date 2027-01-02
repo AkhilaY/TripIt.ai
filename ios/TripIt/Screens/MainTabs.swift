@@ -75,7 +75,7 @@ struct MainTabs: View {
                 try? await Task.sleep(for: .milliseconds(350))
             }
         }
-        .onChange(of: pager.near == .edits && router.edits.isEmpty, initial: true) { _, cover in ClockStyle.set(light: cover) }
+        .onChange(of: (pager.near == .edits && router.edits.isEmpty) || router.onDarkTrip, initial: true) { _, cover in ClockStyle.set(light: cover) }
         .onDisappear { ClockStyle.set(light: false) }
         .sheet(isPresented: $searching) {
             SearchSheet { route in router.push(route) }

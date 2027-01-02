@@ -56,16 +56,23 @@ final class Router {
     var calendar: [Route] = []
     var bookings: [Route] = []
     var concierge: [Route] = []
-    /// The open tab is on its first page, with nothing pushed.
-    var atRoot: Bool {
+    private var path: [Route] {
         switch tab {
-        case .home: home.isEmpty
-        case .edits: edits.isEmpty
-        case .library: library.isEmpty
-        case .calendar: calendar.isEmpty
-        case .bookings: bookings.isEmpty
-        case .concierge: concierge.isEmpty
+        case .home: home
+        case .edits: edits
+        case .library: library
+        case .calendar: calendar
+        case .bookings: bookings
+        case .concierge: concierge
         }
+    }
+    /// The open tab is on its first page, with nothing pushed.
+    var atRoot: Bool { path.isEmpty }
+    /// Trips whose header is dark (a photo, or a dark pass), so the clock over it is white.
+    var darkTrips: Set<String> = []
+    var onDarkTrip: Bool {
+        if case .trip(let id)? = path.last { return darkTrips.contains(id) }
+        return false
     }
     var showProfile = false
     var profilePath: [Route] = []

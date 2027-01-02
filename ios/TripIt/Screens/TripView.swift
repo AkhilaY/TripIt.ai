@@ -122,6 +122,9 @@ struct TripView: View {
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
         }
+        .onChange(of: hasPhoto || !tone.light, initial: true) { _, dark in
+            if dark { router.darkTrips.insert(trip.id) } else { router.darkTrips.remove(trip.id) }
+        }
         .onChange(of: mode) { _, _ in
             editMode = .inactive
             hero.reset()

@@ -209,7 +209,7 @@ private struct HeaderPass: View {
         let small = min(19 / Self.nameFont, (width - 2 * side) / max(1, nameSize.width))
         let s = 1 + (small - 1) * ease(q / 0.6)
         let nameTop = flight ? mix(inset + 4, inset - 45, ease((q - 0.12) / 0.62)) : mix(bottom - 98, inset - 45, ease((q - 0.3) / 0.7))
-        let t = 1 + (12.5 / 15 - 1) * q
+        let t = 1 + (min(12.5 / 15, (width - 2 * side) / max(1, whenWidth)) - 1) * q
         let whenTop = flight ? nameTop + nameSize.height * s : mix(bottom - 56, inset - 22, ease((q - 0.3) / 0.7))
         return ZStack(alignment: .topLeading) {
             Text(info.name).font(Theme.serif(Self.nameFont)).foregroundStyle(ink.title).lineLimit(1).minimumScaleFactor(0.6)
@@ -344,7 +344,7 @@ private struct HeaderName: View {
                 let e = q < 0.5 ? 4 * q * q * q : 1 - pow(2 - 2 * q, 3) / 2
                 let small = min(19 / 36, (width - 2 * side) / max(1, nameSize.width))
                 let s = 1 + (small - 1) * q
-                let t = 1 + (12.5 / 15 - 1) * q
+                let t = 1 + (min(12.5 / 15, (width - 2 * side) / max(1, whenWidth)) - 1) * q  // clear of the buttons
                 let top = bottom - 88 + 45 * q
                 Text(name).font(Theme.serif(36)).lineLimit(1).minimumScaleFactor(0.6)
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { nameSize = $0 }
@@ -365,7 +365,7 @@ private struct HeaderName: View {
                 .offset(y: bottom - 88).opacity(1 - min(1, q * 2))
                 VStack(spacing: 0) {
                     Text(name).font(Theme.serif(19)).lineLimit(1).minimumScaleFactor(0.7)
-                    Text(when).font(Theme.text(.caption)).lineLimit(1)
+                    Text(when).font(Theme.text(.caption)).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .frame(width: max(60, width - 2 * side))
                 .frame(width: width)

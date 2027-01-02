@@ -13,6 +13,7 @@ struct TripView: View {
     @State private var confirmDelete = false
     @State private var editMode: EditMode = .inactive
     @State private var working: String?
+    @State private var hero = TripHero()
 
     var body: some View {
         Group {
@@ -49,31 +50,57 @@ struct TripView: View {
             ForEach(modes(trip), id: \.self) { Text($0.capitalized).tag($0) }
         }
         .pickerStyle(.segmented)
-        let top = AnyView(VStack(spacing: 12) {
-            if trip.id == store.sampleTripId { SampleBanner { Task { await store.removeSample(); dismiss() } } }
-            TripHeaderCard(trip: trip); TripSuggestions(trip: trip); picker
+        let info = TicketInfo(name: trip.name, city: trip.city, country: trip.country, startDate: trip.startDate, dayCount: trip.dayCount,
+                              stops: trip.stops, bookings: trip.bookings)
+        let onMap = mode == "map"
+        let tone = self.tone(trip)
+        let hasPhoto = CityPhotoBook.shared.photo(for: info.photoCity) != nil
+        let side: CGFloat = mode == "plan" && trip.dayCount > 0 ? 122 : 68  // Edit and the menu, or only the menu
+        let top = AnyView(VStack(spacing: 0) {
+            TripHeaderSpace(info: info, hero: hero, block: TripHero.block(photo: hasPhoto, flight: !info.legs.isEmpty))
+            if !hasPhoto, !trip.isLocal {
+                PassStub(info: info) { router.push(.bookings(tripId: trip.id)) }.background(Theme.background)
+            }
+            VStack(spacing: 12) {
+                if trip.id == store.sampleTripId { SampleBanner { Task { await store.removeSample(); dismiss() } } }
+                TripSuggestions(trip: trip)
+                picker
+            }
+            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 10)
+            .frame(maxWidth: .infinity)
+            .background(Theme.background)
         })
         Group {
             switch mode {
-            case "plan": TripPlan(trip: trip, sheet: $sheet, librarySheet: $librarySheet, top: top)
+            case "plan": TripPlan(trip: trip, sheet: $sheet, librarySheet: $librarySheet, hero: hero, top: top)
                 .environment(\.editMode, $editMode)
             case "map":
                 VStack(spacing: 0) {
                     picker.padding(.horizontal, 16).padding(.vertical, 8)
                     TripMapView(trip: trip)
                 }
-            default: TripPlaces(trip: trip, librarySheet: $librarySheet, top: top)
+            default: TripPlaces(trip: trip, librarySheet: $librarySheet, hero: hero, top: top)
             }
         }
-        .navigationTitle(mode == "map" ? trip.name : "")
+        .noEdgeShade()
+        .background { if !onMap { TripHeader(info: info, places: trip.places.count, tone: tone, hero: hero, side: side) } }
+        .overlay { TripHeader(info: info, places: trip.places.count, tone: tone, hero: hero, strip: true, folded: onMap, side: side) }
+        .navigationTitle(trip.name)
         .navigationBarTitleDisplayMode(.inline)
+        // The bar is clear: the header runs up behind it in one piece. It only sets the colour of the clock and buttons.
+        .toolbarBackground(Color.clear, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(!hasPhoto && tone.light ? .light : .dark, for: .navigationBar)
         .toolbar {
-            if mode == "plan" && trip.dayCount > 0 {
-                Button(editMode.isEditing ? "Done" : "Edit") {
-                    withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }  // the header has the name
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if mode == "plan" && trip.dayCount > 0 {
+                    Button(editMode.isEditing ? "Done" : "Edit") {
+                        withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+                    }
                 }
+                menu(trip)
             }
-            menu(trip)
         }
         .refreshable { await load() }
         .sheet(item: $sheet) { sheet in
@@ -95,13 +122,26 @@ struct TripView: View {
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
         }
-        .onChange(of: mode) { _, _ in editMode = .inactive }
+        .onChange(of: hasPhoto || !tone.light, initial: true) { _, dark in
+            if dark { router.darkTrips.insert(trip.id) } else { router.darkTrips.remove(trip.id) }
+        }
+        .onChange(of: mode) { _, _ in
+            editMode = .inactive
+            hero.reset()
+        }
+    }
+
+    /// The same colour as the trip's boarding pass on Home.
+    private func tone(_ trip: TripDetail) -> PassTone {
+        let passes = store.passTrips
+        let tones = PassTone.tones(for: passes.map(\.name))
+        return passes.firstIndex { $0.id == trip.id }.map { tones[$0] } ?? PassTone.tones(for: [trip.name])[0]
     }
 
     private func menu(_ trip: TripDetail) -> some View {
         Menu {
             Section {
-                Button { Task { await share(trip) } } label: { Label(trip.shareToken == nil ? "Share a link" : "Share link", systemImage: "square.and.arrow.up") }
+                Button { Task { await share(trip) } } label: { Label(trip.shareToken == nil ? "Share a view-only link" : "Share view-only link", systemImage: "square.and.arrow.up") }
                 if trip.shareToken != nil {
                     Button(role: .destructive) { Task { await stopSharing(trip) } } label: { Label("Stop sharing", systemImage: "link.badge.plus") }
                 }

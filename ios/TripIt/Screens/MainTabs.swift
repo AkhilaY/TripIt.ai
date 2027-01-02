@@ -7,6 +7,7 @@ struct MainTabs: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(RootView.pendingJoinKey) private var pendingJoin = ""
 
+    @State private var pager = Pager()
     @State private var opened: Set<AppTab> = [.home]  // tabs are built the first time they're opened, then kept
     @State private var keyboardUp = false
     @State private var searching = false
@@ -36,13 +37,20 @@ struct MainTabs: View {
                 }
             }
             .tint(Theme.accent)
-            .animation(.easeInOut(duration: 0.25), value: router.tab)  // tabs crossfade
+            .background(PagerSwipe(pager: pager, enabled: { router.atRoot && !keyboardUp }) { tab in
+                Haptics.tap()
+                router.tab = tab
+            })
             .background(Theme.background.ignoresSafeArea(edges: .top))
             // The page sits on the black bar like a card: square at the top, rounded where it meets the bar.
-            .clipShape(RoundedBottom(radius: keyboardUp ? 0 : 28))
+            // The corners are drawn over the page: cutting the page itself would mean redrawing all of it on every frame.
+            .overlay(alignment: .bottom) {
+                BarCorners(radius: keyboardUp ? 0 : 28).fill(.black, style: FillStyle(eoFill: true))
+                    .frame(height: 60).allowsHitTesting(false).accessibilityHidden(true)
+            }
             .modifier(ToastOverlay())
             if !keyboardUp {
-                BottomBar(items: tabs, selected: router.tab, onSelect: select, onSearch: { searching = true },
+                BottomBar(items: tabs, selected: router.tab, pager: pager, onSelect: select, onSearch: { searching = true },
                           onAdd: { adding = true })
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -51,7 +59,24 @@ struct MainTabs: View {
         .animation(.easeOut(duration: 0.2), value: keyboardUp)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
-        .onChange(of: router.tab) { _, tab in opened.insert(tab) }
+        .onChange(of: router.tab) { _, tab in
+            opened.insert(tab)
+            pager.show(tab)
+        }
+        .onChange(of: tabs.map(\.tab), initial: true) { _, order in pager.order = order }
+        // Build the other tabs one by one while nothing moves, so the first swipe to each starts smoothly.
+        .task(id: store.loaded) {
+            guard store.loaded else { return }
+            try? await Task.sleep(for: .seconds(1))
+            for tab in pager.order where !opened.contains(tab) {
+                while pager.moving, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+                if Task.isCancelled { return }
+                opened.insert(tab)
+                try? await Task.sleep(for: .milliseconds(350))
+            }
+        }
+        .onChange(of: (pager.near == .edits && router.edits.isEmpty) || router.underDark, initial: true) { _, cover in ClockStyle.set(light: cover) }
+        .onDisappear { ClockStyle.set(light: false) }
         .sheet(isPresented: $searching) {
             SearchSheet { route in router.push(route) }
                 .environment(store)
@@ -88,12 +113,23 @@ struct MainTabs: View {
                 .environment(router).environment(store)
                 .tint(Theme.accent)
         }
-        .task(id: pendingJoin) {
-            guard !pendingJoin.isEmpty else { return }
-            let token = pendingJoin
-            pendingJoin = ""
-            await TripInvite.join(token, store: store, router: router)
-        }
+        .modifier(InviteCue(before: {
+            searching = false
+            adding = false
+            router.showProfile = false
+            router.addRequest = nil
+            router.bookingRequest = nil
+            store.reviewJob = nil
+            store.paywall = nil
+        }, sheet: { invite, close in
+            InviteSheet(token: invite.token, signedIn: true, onClose: close, onJoined: { trip in
+                router.home = [.trip(id: trip.id)]
+                router.tab = .home
+                store.show("You're planning \(trip.name) together")
+            })
+            .environment(store)
+            .tint(Theme.accent)
+        }))
         .task {
             Purchases.shared.start(store: store)
             await store.refresh()  // the saved copy shows meanwhile
@@ -117,6 +153,7 @@ struct MainTabs: View {
             }
         }
         .onOpenURL { url in
+            if let token = TripInvite.token(in: url) { pendingJoin = token; return }
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             if url.host == "upgrade" {
                 // From the share sheet when the month's free video saves are used up
@@ -139,9 +176,9 @@ struct MainTabs: View {
 
     /// One tab's screens, kept alive (with their scroll position and pushed pages) while another tab is open.
     @ViewBuilder private func tabStack<Content: View>(_ tab: AppTab, @ViewBuilder content: () -> Content) -> some View {
-        if opened.contains(tab) || router.tab == tab {
+        if opened.contains(tab) || router.tab == tab || pager.to == tab {
             content()
-                .opacity(router.tab == tab ? 1 : 0)
+                .modifier(PageSlot(tab: tab, pager: pager))
                 .allowsHitTesting(router.tab == tab)
                 .accessibilityHidden(router.tab != tab)
         }
@@ -167,9 +204,8 @@ struct MainTabs: View {
     }
 }
 
-/// A rectangle with rounded bottom corners whose top runs on up past the frame, so a background that fills the
-/// status bar isn't cut off there.
-struct RoundedBottom: Shape {
+/// What's left of a strip at the page's bottom outside its rounded corners.
+private struct BarCorners: Shape {
     var radius: CGFloat
     var animatableData: CGFloat {
         get { radius }
@@ -177,10 +213,9 @@ struct RoundedBottom: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        var tall = rect
-        tall.origin.y -= 2000
-        tall.size.height += 2000
-        return UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous).path(in: tall)
+        var path = Path(rect)
+        path.addPath(UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous).path(in: rect))
+        return path
     }
 }
 
@@ -196,6 +231,7 @@ struct BottomBar: View {
 
     let items: [Item]
     let selected: AppTab
+    let pager: Pager
     let onSelect: (AppTab) -> Void
     let onSearch: () -> Void
     let onAdd: () -> Void
@@ -244,12 +280,32 @@ struct BottomBar: View {
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
+            .animation(.easeOut(duration: 0.2), value: selected)
+            .background { TabHighlight(pager: pager, count: items.count) }
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, -6)  // the tabs sit a little into the home-indicator area, as system tab bars do
         .background(Color.black)
         .environment(\.colorScheme, .dark)
+    }
+}
+
+/// The soft grey shape behind the open tab, which slides along with the pages.
+private struct TabHighlight: View {
+    let pager: Pager
+    let count: Int
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width / CGFloat(max(1, count))
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color.white.opacity(0.14))
+                .padding(.horizontal, 7)
+                .frame(width: width, height: geo.size.height + 4)
+                .offset(x: width * min(pager.position, CGFloat(count - 1)), y: -2)
+        }
+        .accessibilityHidden(true)
     }
 }
 

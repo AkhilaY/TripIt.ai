@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A trip day's bookings, worked out for the plan: the stay you're in that night, and the timed ones (flights,
-/// tables, tours) with where each falls among the day's stops.
+/// A trip day's bookings, worked out for the plan: the stay you're in that night, and the timed ones (flights, tables,
+/// tours, checking in and out) with where each falls among the day's stops.
 struct DayBookings {
     enum Mode: Equatable { case checkIn, night(Int, Int), checkOut, departs, lands, at }
 
@@ -38,6 +38,24 @@ struct DayBookings {
                 timed.append(Item(booking: b, mode: .lands, minutes: Self.minutes(b.endTime)))  // an overnight flight lands today
             }
         }
+        // Checking in and out go at their time among the day's stops, and checking in never before you've arrived.
+        // One with neither a time nor a journey to follow stays at the top.
+        let arrival = timed.compactMap { item -> Int? in
+            let b = item.booking
+            guard item.mode == .lands || item.mode == .departs else { return nil }
+            return item.mode == .departs && b.endDay == b.startDay ? Self.minutes(b.endTime) ?? item.minutes : item.minutes
+        }.max()
+        var untimed: [Item] = []
+        for stay in stays {
+            var at: Int?
+            switch stay.mode {
+            case .checkIn: at = [Self.minutes(stay.booking.startTime), arrival.map { $0 + 1 }].compactMap { $0 }.max()
+            case .checkOut: at = Self.minutes(stay.booking.endTime)
+            default: break
+            }
+            if let at { timed.append(Item(booking: stay.booking, mode: stay.mode, minutes: at)) } else { untimed.append(stay) }
+        }
+        stays = untimed
         // Check-out before check-in on a day you change hotels.
         stays.sort { ($0.mode == .checkOut ? 0 : 1) < ($1.mode == .checkOut ? 0 : 1) }
         timed.sort { ($0.minutes ?? -1) < ($1.minutes ?? -1) }
@@ -60,16 +78,20 @@ struct DayBookings {
     /// Stop index → the bookings that go just above it (index == count: after the last stop).
     func slots(for stops: [Place]) -> [Int: [Item]] {
         var out: [Int: [Item]] = [:]
+        var travelled = 0  // where the day's last journey so far went: checking in comes after it
         for item in timed {
             var index = stops.count
-            if let m = item.minutes, item.mode == .lands || (isFirstDay && item.mode == .departs) {
-                // Getting there comes before everything not timed earlier, stops without a time included.
+            let getsThere = item.mode == .lands || (isFirstDay && item.mode == .departs)
+            if let m = item.minutes, getsThere || item.mode == .checkIn || item.mode == .checkOut {
+                // Getting there, and the hotel, come before everything not timed earlier, stops without a time included.
                 index = stops.lastIndex(where: { (Self.minutes(for: $0) ?? Int.max) <= m }).map { $0 + 1 } ?? 0
+                if item.mode == .checkIn { index = max(index, travelled) }
             } else if let m = item.minutes {
                 if let i = stops.firstIndex(where: { (Self.minutes(for: $0) ?? -1) > m }) { index = i }
             } else {
                 index = 0
             }
+            if item.mode == .lands || item.mode == .departs { travelled = max(travelled, index) }
             out[index, default: []].append(item)
         }
         return out
@@ -164,6 +186,8 @@ struct BookingLine: View {
 struct TripSuggestions: View {
     let trip: TripDetail
     @Environment(Store.self) private var store
+    @Environment(Router.self) private var router
+    @AppStorage("bookings.kept") private var kept = ""  // read so that keeping one takes it off this page
     @AppStorage("trip.suggestions.dismissed") private var dismissed = ""
 
     private var key: String { trip.id + ":" + trip.bookings.map(\.id).joined() }
@@ -171,6 +195,14 @@ struct TripSuggestions: View {
     private var startDay: String? {
         guard trip.startDate == nil else { return nil }
         return Journeys.outbound(trip.bookings).first?.startDay ?? trip.bookings.compactMap(\.startDay).min()
+    }
+
+    /// Bookings outside the trip's dates, with what to call each.
+    private var outside: [(key: String, title: String)] {
+        guard !trip.isLocal, let summary = store.trips.first(where: { $0.id == trip.id }) else { return [] }
+        return BookingsView.clashes(summary, trip.bookings, today: Fmt.iso(Date())).map {
+            (key: $0.clash.key(tripId: trip.id, title: $0.booking.title), title: $0.clash.title(for: $0.booking.title))
+        }
     }
 
     private var newCities: [String] {
@@ -188,12 +220,22 @@ struct TripSuggestions: View {
 
     var body: some View {
         let cities = newCities
-        if !dismissed.split(separator: ",").contains(Substring(key)), startDay != nil || !cities.isEmpty {
+        let off = outside.filter { !kept.contains($0.key) }
+        if !dismissed.split(separator: ",").contains(Substring(key)), startDay != nil || !cities.isEmpty || !off.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text("FROM YOUR BOOKINGS").font(Theme.text(.caption2, weight: .medium)).kerning(1.6).foregroundStyle(Theme.secondary)
                 if let day = startDay, let date = Fmt.day(day) {
                     row("Start the trip on \(date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))", "Set") {
                         _ = await store.tripCall("PATCH", "/v1/trips/\(trip.id)", ["start_date": day])
+                    }
+                }
+                if let first = off.first {
+                    HStack {
+                        Text(off.count == 1 ? first.title : "\(off.count) bookings are outside your trip")
+                            .font(Theme.text(.subheadline)).foregroundStyle(Theme.label)
+                        Spacer(minLength: 8)
+                        Button("Review") { router.push(.bookings(tripId: trip.id)) }
+                            .font(Theme.text(.subheadline, weight: .medium)).buttonStyle(.borderless)
                     }
                 }
                 ForEach(cities, id: \.self) { city in

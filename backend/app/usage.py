@@ -31,7 +31,7 @@ LIMITS = {
     "plans": (("plan", "tidy", "suggest"), "AI plans"),
     "concierge": (("concierge",), "Concierge messages"),
     "menus": (("menu",), "menu lookups"),
-    "bookings": (("bookings",), "booking reads"),
+    "bookings": (("bookings", "trip_import"), "booking reads"),
     "packing": (("packing",), "packing lists"),
     "edits": (("edits",), "edits refreshes"),
 }

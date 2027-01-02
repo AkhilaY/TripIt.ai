@@ -5,6 +5,7 @@ import SwiftUI
 /// slow zoom and hold still for Reduce Motion. `WelcomeScenery` is shared with Home's header.
 struct WelcomeView: View {
     @State private var signIn: SignInMode?
+    @State private var chosen: SignInMode?  // picked on an invite, opened once the invite has closed
     @State private var jump: Int?
 
     enum SignInMode: String, Identifiable {
@@ -18,6 +19,11 @@ struct WelcomeView: View {
             content(current: current, textOpacity: textOpacity)
         }
         .background(Color.black)
+        .modifier(InviteCue(before: { signIn = nil }, after: { signIn = chosen; chosen = nil }, sheet: { invite, close in
+            InviteSheet(token: invite.token, signedIn: false, onClose: close,
+                        onSignIn: { joining in chosen = joining ? .signUp : .logIn }, onJoined: { _ in })
+                .tint(Theme.accent)
+        }))
         .sheet(item: $signIn) { mode in
             SignInView(joining: mode == .signUp)
                 .presentationDragIndicator(.visible)

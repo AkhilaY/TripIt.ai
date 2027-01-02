@@ -4,18 +4,35 @@ import SwiftUI
 struct TripPlaces: View {
     let trip: TripDetail
     @Binding var librarySheet: LibrarySheet?
-    var top: AnyView?  // the trip header, shown as the list's first row
+    let hero: TripHero
+    var top: AnyView?  // the room for the trip's header, as the list's first row
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
+    @State private var person: String?  // showing only what they saved
+
+    /// Everyone who saved a place on this trip, with how many: you last. Empty unless there are at least two.
+    private func savers(_ places: [Place]) -> [(who: PersonRef, count: Int)] {
+        let groups: [String: [PersonRef]] = Dictionary(grouping: places.compactMap(\.savedBy), by: \.userId)
+        guard groups.count > 1 else { return [] }
+        var all: [(who: PersonRef, count: Int)] = []
+        for group in groups.values { all.append((who: group[0], count: group.count)) }
+        all.sort { a, b in
+            if a.who.you != b.who.you { return b.who.you }
+            return a.count != b.count ? a.count > b.count : a.who.name < b.who.name
+        }
+        return all
+    }
 
     var body: some View {
         let suggested = trip.places.filter(\.suggested)
-        let mine = trip.places.filter { !$0.suggested }
+        let together = trip.places.filter { !$0.suggested }
+        let savers = self.savers(together)
+        let person = savers.contains { $0.who.userId == self.person } ? self.person : nil
+        let mine = person == nil ? together : together.filter { $0.savedBy?.userId == person }
         List {
             // The trip's header and the Places / Plan / Map switch, which scroll away with the list.
             if let top {
-                Section { top.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
-                    .listSectionSpacing(.compact)
+                Section { top.listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden) }
             }
             if !trip.isLocal {
                 Section { PeopleRow(trip: trip) }
@@ -32,6 +49,21 @@ struct TripPlaces: View {
             Section {
                 Button { router.addRequest = Router.AddRequest(tripId: trip.id) } label: { Label("Search for a place to add", systemImage: "magnifyingglass") }
                 Button { addFromSaved() } label: { Label("Add from saved", systemImage: "plus.circle.fill") }
+            }
+            if !savers.isEmpty {
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            personChip("Everyone", nil, together.count, isOn: person == nil)
+                            ForEach(savers, id: \.who.userId) { saver in
+                                personChip(saver.who.you ? "You" : saver.who.first, saver.who, saver.count, isOn: person == saver.who.userId)
+                            }
+                        }
+                        .padding(.horizontal, 20).padding(.vertical, 4)
+                    }
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                }
             }
             if trip.places.isEmpty {
                 EmptyState(symbol: "mappin.slash", title: "No places on this trip yet",
@@ -80,7 +112,7 @@ struct TripPlaces: View {
                     Section {
                         ForEach(list) { place in
                             NavigationLink(value: Route.place(id: place.id, tripId: trip.id)) {
-                                PlaceRow(place: place, showCategory: false, showDay: true)
+                                PlaceRow(place: place, showCategory: false, showDay: true, people: true)
                             }
                             .swipeActions(edge: .leading) {
                                 Button { Task { await store.toggleStar(place) } } label: {
@@ -100,6 +132,7 @@ struct TripPlaces: View {
                             Text(category.label).font(Theme.serif(20)).foregroundStyle(Theme.label).textCase(nil)
                             Text("\(list.count)").foregroundStyle(Theme.secondary)
                         }
+                        .stickyListHeader()
                     }
                 }
             }
@@ -120,11 +153,30 @@ struct TripPlaces: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(14)  // the default gaps left the invite row floating between big empty bands
-        .contentMargins(.top, 4, for: .scrollContent)
-        .tripBackground()
+        .listStyle(.plain)  // its headers stay at the top while their places scroll
+        .scrollContentBackground(.hidden)  // the trip's photo and page are drawn behind the list
+        .scrolls(hero)
         .animation(.snappy, value: trip.places.map(\.id))
+    }
+
+    private func personChip(_ label: String, _ who: PersonRef?, _ count: Int, isOn: Bool) -> some View {
+        Button {
+            Haptics.tap()
+            withAnimation(.snappy) { person = who?.userId }
+        } label: {
+            HStack(spacing: 6) {
+                if let who { MiniFace(name: who.name, you: who.you && !isOn) }
+                Text(who == nil ? label : "\(label) \(count)").font(Theme.text(.subheadline))
+            }
+            .foregroundStyle(isOn ? Theme.accentInk : Theme.label)
+            .padding(.leading, who == nil ? 14 : 9).padding(.trailing, 14).frame(height: 36)
+            .background(isOn ? Theme.accent : .clear, in: Capsule())
+            .overlay(Capsule().strokeBorder(isOn ? .clear : Theme.chipBorder))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(who == nil ? "Everyone's places" : "\(Fmt.plural(count, "place")) saved by \(label)")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     private func shortcut(_ symbol: String, _ color: Color, _ title: String, _ subtitle: String, _ route: Route) -> some View {

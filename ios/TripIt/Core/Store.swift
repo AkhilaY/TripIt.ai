@@ -441,6 +441,7 @@ final class Store {
             switch method {
             case "DELETE": trip = try await api.delete(path)
             case "PATCH": trip = try await api.patch(path, body)
+            case "PUT": trip = try await api.put(path, body)
             default: trip = try await api.post(path, body)
             }
             apply(trip)
@@ -544,6 +545,9 @@ extension Store {
             }
         }
     }
+
+    /// The trips with a boarding pass on Home: the one you're on, then the ones ahead.
+    var passTrips: [Trip] { (activeTrip.map { [$0.trip] } ?? []) + upcomingTrips.filter { $0.id != activeTrip?.trip.id } }
 
     /// Trips that haven't ended, soonest first.
     var upcomingTrips: [Trip] {

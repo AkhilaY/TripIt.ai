@@ -11,7 +11,7 @@ import secrets
 import shutil
 import time
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal, Optional
@@ -100,6 +100,9 @@ from .models import (
     PushSubscriptionRequest,
     Reel,
     ReadBookingsRequest,
+    ReadTripRequest,
+    TripDates,
+    TripDraft,
     ReorderRequest,
     ScreenshotJobRequest,
     SearchPlacesRequest,
@@ -1057,7 +1060,30 @@ async def create_trip(body: NewTripRequest, request: Request) -> TripDetail:
     unknown = [pid for pid in body.place_ids if _db(request).get_place(pid) is None]
     if unknown:
         raise HTTPException(status_code=422, detail="Some of those places are no longer saved")
-    return await _library(request).create_trip(body, request.app.state.claude, _taste(request))
+    if any(not b.kind or not b.title for b in body.bookings):
+        raise HTTPException(status_code=422, detail="A booking needs a type and a name")
+    trip = await _library(request).create_trip(body, request.app.state.claude, _taste(request))
+    for b in body.bookings:
+        _library(request).add_booking(trip.id, {k: getattr(b, k) for k in b.model_fields_set if k != "place_id"})
+    return _trip_or_404(request, trip.id) if body.bookings else trip
+
+
+@app.post("/v1/trips/read", response_model=TripDraft, dependencies=[Auth, AIConsent])
+async def read_trip(body: ReadTripRequest, request: Request) -> TripDraft:
+    """Reads a whole trip (cities, dates, bookings) from screenshots or pasted text. Part of Plus. Nothing is saved:
+    the app shows it to check, then makes it with POST /v1/trips."""
+    _require_plus(request, "Importing a trip is part of Plus.")
+    text = (body.text or "").strip() or None
+    if not text and not body.images:
+        raise HTTPException(status_code=422, detail="Paste the confirmation or add a screenshot")
+    images = _decode_images(body.images)
+    if request.app.state.claude is None:
+        raise HTTPException(status_code=503, detail="This isn't available right now")
+    try:
+        result = await request.app.state.claude.extract_trip(text, images, date.today().isoformat())
+    except ClaudeError as e:
+        raise _claude_http(e)
+    return _library(request).clean_trip(result)
 
 
 def _taste(request: Request) -> Optional[str]:
@@ -1207,6 +1233,15 @@ async def sort_trip_by_city(trip_id: str, request: Request) -> TripDetail:
     """Puts each place on one of its own city's days, following the route (no AI)."""
     _trip_or_404(request, trip_id)
     _library(request).sort_by_city(trip_id)
+    return _trip_or_404(request, trip_id)
+
+
+@app.put("/v1/trips/{trip_id}/dates", response_model=TripDetail, dependencies=[Auth])
+async def set_trip_dates(trip_id: str, body: TripDates, request: Request) -> TripDetail:
+    """Moves the trip or makes it longer (it never gets shorter here, so no planned day is lost)."""
+    if _trip_or_404(request, trip_id).kind == "local":
+        raise HTTPException(status_code=422, detail="Your home city doesn't have dates")
+    _db(request).set_trip_dates(trip_id, body.start_date, body.days)
     return _trip_or_404(request, trip_id)
 
 
@@ -1714,14 +1749,25 @@ def _invite_or_404(request: Request, token: str):
     return row
 
 
+async def _join_preview(request: Request, row) -> JoinPreview:
+    owner = _accounts(request).get_user(row["user_id"]) if row["user_id"] else None
+    reset = CURRENT_USER.set(row["user_id"])  # read as its owner: the person invited isn't on it yet
+    try:
+        trip = _db(request).get_trip(row["id"])
+    finally:
+        CURRENT_USER.reset(reset)
+    stop = next((x for x in (trip.stops if trip else None) or [] if x.city), None)
+    city, country = (stop.city, stop.country) if stop else (row["city"] or "", row["country"] or "")
+    return JoinPreview(trip_name=row["name"], city=city, country=country, start_date=row["start_date"], day_count=row["day_count"] or 0,
+                       owner_name=(owner.name or owner.email.split("@")[0]).split(" ")[0] if owner else "A friend",
+                       people=1 + (row["member_count"] or 0), place_count=trip.place_count if trip else 0,
+                       photo=await request.app.state.city_photos.get(city, country) if city else None)
+
+
 @app.get("/v1/join/{token}", response_model=JoinPreview)
 async def join_preview(token: str, request: Request) -> JoinPreview:
-    """Whose trip an invite is for, before you sign in. Just the name, city and dates."""
-    row = _invite_or_404(request, token)
-    owner = _accounts(request).get_user(row["user_id"]) if row["user_id"] else None
-    return JoinPreview(trip_name=row["name"], city=row["city"], start_date=row["start_date"], day_count=row["day_count"] or 0,
-                       owner_name=(owner.name or owner.email.split("@")[0]).split(" ")[0] if owner else "A friend",
-                       people=1 + (row["member_count"] or 0))
+    """Whose trip an invite is for, before you sign in. Just the name, city, dates and how many places."""
+    return await _join_preview(request, _invite_or_404(request, token))
 
 
 @app.post("/v1/join/{token}", response_model=Trip, dependencies=[Auth])
@@ -1765,10 +1811,70 @@ async def remove_trip_member(trip_id: str, user_id: str, request: Request) -> Re
     return Response(status_code=204)
 
 
+def _trip_dates(start: Optional[date], days: int) -> str:
+    """"Jan 14–18 · 4 nights", or as much of it as the trip has."""
+    parts = []
+    if start:
+        end = start + timedelta(days=max(0, days - 1))
+        first = f"{start:%b} {start.day}"
+        parts.append(first if end == start else f"{first}–{end.day}" if end.month == start.month else f"{first} – {end:%b} {end.day}")
+    if days > 1:
+        parts.append(f"{days - 1} night{'s' if days > 2 else ''}")
+    return " · ".join(parts)
+
+
+@app.get("/.well-known/apple-app-site-association", include_in_schema=False)
+async def app_links(settings: Annotated[Settings, Depends(get_settings)]) -> JSONResponse:
+    """Tells iPhones that invite links open in the app, when it's installed."""
+    team = (settings.apns_team_id or settings.apple_team_id).strip()
+    bundles = [b.strip() for b in (settings.apple_client_ids or settings.apns_topic).split(",") if b.strip()]
+    if not team or not bundles:
+        raise HTTPException(status_code=404, detail="Not set up")
+    details = [{"appIDs": [f"{team}.{b}" for b in bundles], "components": [{"/": "/join/*", "comment": "Trip invites"}]}]
+    return JSONResponse({"applinks": {"details": details}}, headers={"Cache-Control": "public, max-age=3600"})
+
+
 @app.get("/join/{token}", include_in_schema=False)
-async def join_page(token: str) -> Response:
-    """Invite links open the app's join screen."""
-    return RedirectResponse(f"/#/join/{quote(token)}", status_code=302)
+async def join_page(token: str, request: Request, settings: Annotated[Settings, Depends(get_settings)]) -> HTMLResponse:
+    """An invite opened in a browser (with the app installed, iPhones open the app instead): who it's from, and the app."""
+    esc = lambda x: html.escape(str(x), quote=True)  # noqa: E731
+    origin = _origin(request)
+    row = _db(request).trip_by_invite(token)
+    headers = {"Cache-Control": "no-cache", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer"}
+    values = {"title": "The Travel Edit", "when": "", "image": f"{origin}/icons/icon-512.png", "url": f"{origin}/join/{quote(token)}", "banner": ""}
+    store = settings.app_store_id.strip()
+    store = store if store.isdigit() else ""
+    if row is None:
+        body = "<h1>This invite has expired</h1><p class=\"note\">Ask whoever sent it for a new link.</p>"
+    else:
+        trip = await _join_preview(request, row)
+        link = f"traveledit://join?token={quote(token)}"
+        when = _trip_dates(trip.start_date, trip.day_count)
+        top = '<div class="top">'
+        if trip.photo:
+            picture = cityphotos.image_url(trip.photo["photo"], 1200, 630)
+            values["image"] = picture
+            top = (f'<div class="top photo" style="background-image:linear-gradient(rgba(10,8,6,.5),rgba(10,8,6,.2) 45%,rgba(10,8,6,.62)),'
+                   f'url({esc(picture)})">')
+        places = f"{trip.place_count} place{'' if trip.place_count == 1 else 's'} saved" if trip.place_count else "Just getting started"
+        get = f'<a class="btn" href="https://apps.apple.com/app/id{store}">Get the app</a>' if store else ""
+        note = (f"New here? Get the app first, then open this link again. {trip.trip_name} will be waiting." if store
+                else f"Don’t have the app yet? Ask {trip.owner_name} how to get it.")
+        values |= {"title": f"{trip.owner_name} invited you to plan {trip.trip_name}", "when": when or places}
+        if store:
+            values["banner"] = f'<meta name="apple-itunes-app" content="app-id={store}, app-argument={esc(link)}">'
+        body = (f'<h1>{esc(trip.owner_name)} invited you to plan {esc(trip.trip_name)}</h1><div class="pass">{top}'
+                f'<div><div class="name">{esc(trip.trip_name)}</div><div class="small">{esc(when)}</div></div>'
+                f'<div><div class="label">DESTINATION</div><div class="city">{esc(trip.city or trip.trip_name)}</div></div></div>'
+                f'<div class="stub"><div><span class="label">PLACES</span><strong>{esc(places)}</strong></div><div class="bars"></div></div></div>'
+                f'<div class="actions"><a class="btn" href="{esc(link)}">Open in the app</a>{get.replace("btn", "btn quiet", 1)}</div>'
+                f'<p class="note">{esc(note)}</p>'
+                + (f'<p class="note" style="font-size:12px">Photo: {esc(trip.photo["name"])} / Unsplash</p>' if trip.photo else ""))
+    page = (STATIC_DIR / "invite.html").read_text()
+    # One pass over the template, so a trip named like a placeholder can't pull another value in.
+    values = {k: v if k == "banner" else esc(v) for k, v in values.items()} | {"body": body}
+    page = re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], page)
+    return HTMLResponse(page, status_code=200 if row is not None else 404, headers=headers)
 
 
 def _shared_or_404(request: Request, token: str) -> TripDetail:
@@ -1779,10 +1885,10 @@ def _shared_or_404(request: Request, token: str) -> TripDetail:
 
 
 def _public_trip(trip: TripDetail, settings: Settings) -> dict:
-    """What a shared link shows: everything but your own notes."""
+    """What a shared link shows: everything but your notes and who saved what."""
     data = trip.model_dump(mode="json", exclude={"share_token", "bookings"})
     for p in data["places"]:
-        for key in ("user_notes", "hours_checked_at", "photos_checked_at", "rating_checked_at", "contact_checked_at", "reserve_checked_at", "booking_checked_at"):
+        for key in ("user_notes", "notes", "saved_by", "hours_checked_at", "photos_checked_at", "rating_checked_at", "contact_checked_at", "reserve_checked_at", "booking_checked_at"):
             p.pop(key, None)
     data["reels"] = [
         {k: r[k] for k in ("id", "url", "platform", "title", "creator")}
@@ -1794,7 +1900,17 @@ def _public_trip(trip: TripDetail, settings: Settings) -> dict:
 
 @app.get("/v1/shared/{token}", include_in_schema=False)
 async def shared_trip(token: str, request: Request, settings: Annotated[Settings, Depends(get_settings)]) -> dict:
-    return _public_trip(_shared_or_404(request, token), settings)
+    trip = _shared_or_404(request, token)
+    found = await _trip_photo(request, trip)
+    return _public_trip(trip, settings) | {
+        "city_photo": cityphotos.image_url(found["photo"], 1200, 1000) if found else None, "photo_credit": found["name"] if found else None}
+
+
+async def _trip_photo(request: Request, trip: TripDetail) -> Optional[dict]:
+    """The photo of the trip's (first) city, as on its boarding pass."""
+    stop = next((x for x in trip.stops or [] if x.city), None)
+    city, country = (stop.city, stop.country) if stop else (trip.city, trip.country)
+    return await request.app.state.city_photos.get(city, country) if city else None
 
 
 @app.get("/s/{token}", include_in_schema=False)
@@ -1804,10 +1920,12 @@ async def shared_page(token: str, request: Request) -> HTMLResponse:
         return HTMLResponse(NOT_SHARED_PAGE, status_code=404)
     origin = _origin(request)
     days = f" · {trip.day_count}-day plan" if trip.day_count else ""
+    found = await _trip_photo(request, trip)
     values = {
         "title": f"{trip.name} · The Travel Edit",
         "description": f"{len(trip.places)} saved place{'s' if len(trip.places) != 1 else ''}{days}. Open for the map and itinerary.",
-        "image": f"{origin}{trip.cover_photo.url}&w=1200" if trip.cover_photo else f"{origin}/icons/icon-512.png",
+        "image": cityphotos.image_url(found["photo"], 1200, 630) if found
+        else f"{origin}{trip.cover_photo.url}&w=1200" if trip.cover_photo else f"{origin}/icons/icon-512.png",
         "url": f"{origin}/s/{token}",
     }
     page = (STATIC_DIR / "shared.html").read_text()
@@ -1817,8 +1935,8 @@ async def shared_page(token: str, request: Request) -> HTMLResponse:
 
 
 NOT_SHARED_PAGE = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Travel Edit</title><style>body{font:17px -apple-system,system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;
-text-align:center;color:#3c3c43;background:#f2f2f7}h1{font-size:22px;color:#000}</style>
+<title>The Travel Edit</title><style>body{font:16px -apple-system,system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;
+text-align:center;color:#6F6A66;background:#fff}h1{font-size:22px;color:#19110B}</style>
 <div><h1>This trip link isn't available</h1><p>It may have been turned off by the person who shared it.</p></div>"""
 
 
@@ -1909,10 +2027,10 @@ async def remove_sample(request: Request) -> Response:
     return Response(status_code=204)
 
 
-def _require_plus(request: Request) -> None:
+def _require_plus(request: Request, message: str = "Exporting is part of Plus.") -> None:
     user = getattr(request.state, "user", None)  # None: the server key, which is the owner's
     if user is not None and _plan(request, user).plan != "plus":
-        raise HTTPException(status_code=402, detail="Exporting is part of Plus.")
+        raise HTTPException(status_code=402, detail=message)
 
 
 async def _image_data(url: str) -> Optional[str]:
@@ -2328,7 +2446,9 @@ async def update_place(place_id: str, body: PlaceUpdate, request: Request) -> Pl
     if body.clear_event_date:
         db.update_place(place_id, event_date=None, event_end_date=None)
     elif "event_date" in fields and body.event_date is not None:
-        end = body.event_end_date if body.event_end_date and body.event_end_date > body.event_date else None
+        # Moving the first day keeps the last one, unless that was sent too.
+        end = body.event_end_date if "event_end_date" in fields else place.event_end_date
+        end = end if end and end > body.event_date else None
         db.update_place(place_id, event_date=body.event_date, event_end_date=end)
     if body.clear_start_time:
         db.update_place(place_id, trip_id=scope, start_time=None)

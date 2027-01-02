@@ -60,8 +60,8 @@ class ExtractedPlace(BaseModel):
         description="Where in the reel the place was identified."
     )
     confidence: Literal["high", "medium", "low"]
-    event_date: Optional[date] = Field(default=None, description="For an event: the date it happens (or starts), resolving words like 'this Saturday' from the post date. Null when no date is given or for a regular place.")
-    event_end_date: Optional[date] = Field(default=None, description="For a multi-day event (a pop-up running all week): the last day. Null otherwise.")
+    event_date: Optional[date] = Field(default=None, description="For an event: the date it happens (or starts), resolving words like 'this Saturday' from the post date. When only the last day is given ('till 31 Dec'), the post date. Null when no date is given or for a regular place.")
+    event_end_date: Optional[date] = Field(default=None, description="For a multi-day event (a pop-up running all week), or one with only a last day ('till 31 Dec'): the last day. Null otherwise.")
     event_time: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="For an event: its start time as 'HH:MM' (24 hour), or null.")
     venue: Optional[str] = Field(default=None, description="For an event: the venue or address where it happens, as you'd search for it on a map. Null otherwise.")
     image_labels: list[str] = Field(
@@ -250,6 +250,35 @@ class BookingDraft(BaseModel):
 
 class BookingsResult(BaseModel):
     bookings: list[BookingDraft]
+
+
+class ImportedStop(BaseModel):
+    city: str = Field(description="The city's usual English name, never an airport code: 'Paris', not 'CDG'.")
+    country: Optional[str] = Field(description="Its country, or null when unsure.")
+    arrive: Optional[str] = Field(description="The day they get there, 'YYYY-MM-DD', or null when it can't be told.")
+
+
+class TripImportResult(BaseModel):
+    """What Claude read for a whole trip."""
+    name: Optional[str] = Field(description="The trip's name if the material gives one, else the cities, e.g. 'Paris & Rome'. Under 40 characters.")
+    stops: list[ImportedStop] = Field(description="The cities they stay in, in order. Not home, and not a city they only change planes in.")
+    start_date: Optional[str] = Field(description="The day they leave home, 'YYYY-MM-DD', or null.")
+    end_date: Optional[str] = Field(description="The day they travel home, 'YYYY-MM-DD', or null.")
+    bookings: list[BookingDraft]
+
+
+class TripDraft(BaseModel):
+    """A trip read from confirmations, for the person to check before it's made."""
+    name: Optional[str] = None
+    stops: list["TripStopIn"] = []
+    start_date: Optional[date] = None
+    days: int = 3
+    bookings: list[BookingDraft] = []
+
+
+class ReadTripRequest(BaseModel):
+    text: Optional[str] = Field(default=None, max_length=40000)
+    images: list[str] = Field(default=[], max_length=10, description="Base64 JPEG images (data: URLs are fine).")
 
 
 class ReadBookingsRequest(BaseModel):
@@ -562,6 +591,18 @@ class MenuRequest(BaseModel):
 # ---------- Library (what the web app shows) ----------
 
 
+class PersonRef(BaseModel):
+    """Someone on a shared trip, as the others see them."""
+    user_id: str
+    name: str
+    you: bool = False
+
+
+class PlaceNote(PersonRef):
+    text: str
+    updated_at: Optional[datetime] = None  # None for notes written before this was kept
+
+
 class Place(BaseModel):
     id: str
     trip_id: Optional[str] = None  # the trip it is shown in, when read as a trip stop
@@ -573,7 +614,9 @@ class Place(BaseModel):
     recommended_items: list[str] = []
     price_hint: Optional[str] = None
     tips: Optional[str] = None
-    user_notes: str = ""
+    user_notes: str = ""  # your own note
+    saved_by: Optional[PersonRef] = None  # on a trip planned together
+    notes: list[PlaceNote] = []  # everyone's, on a trip planned together
     confidence: str = "high"
     visited: bool = False
     neighborhood: Optional[str] = None
@@ -700,6 +743,9 @@ class JoinPreview(BaseModel):
     day_count: int = 0
     owner_name: str
     people: int = 1
+    country: str = ""
+    place_count: int = 0
+    photo: Optional[dict] = None  # the city's Unsplash photo: {"photo", "name", "username"}
 
 
 class TripClosure(BaseModel):
@@ -735,6 +781,11 @@ class TripUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=120)
     kind: Optional[Literal["trip", "local"]] = None
     start_date: Optional[date] = None
+
+
+class TripDates(BaseModel):
+    start_date: date
+    days: int = Field(ge=1, le=21)
 
 
 class PlaceSuggestion(BaseModel):
@@ -797,6 +848,7 @@ class NewTripRequest(BaseModel):
     place_ids: list[str] = Field(default=[], max_length=500)
     plan: Literal["ai", "manual"] = "manual"
     fill_gaps: bool = False  # AI only: suggest a few well-rated places for quiet days
+    bookings: list[BookingInput] = Field(default=[], max_length=20)  # saved with the trip, all or nothing
     preferences: Optional[str] = Field(default=None, max_length=1000)
 
 

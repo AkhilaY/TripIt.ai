@@ -201,11 +201,12 @@ struct Onboarding: ViewModifier {
     let store: Store
     let router: Router
     @AppStorage("onboarding.done") private var done = false
+    @AppStorage(RootView.pendingJoinKey) private var pendingJoin = ""  // an invite comes first
 
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(isPresented: Binding(get: { !done && store.loaded && store.places.isEmpty && store.realTrips.isEmpty },
-                                                  set: { if !$0 { done = true } })) {
+            .fullScreenCover(isPresented: Binding(get: { !done && pendingJoin.isEmpty && store.loaded && store.places.isEmpty && store.realTrips.isEmpty },
+                                                  set: { if !$0 && pendingJoin.isEmpty { done = true } })) {
                 GettingStartedView(store: store, router: router) { done = true }
                     .environment(store).environment(router)
             }

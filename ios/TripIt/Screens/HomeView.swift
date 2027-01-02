@@ -14,6 +14,8 @@ struct HomeView: View {
     @State private var pull: CGFloat = 0  // how far the page is pulled down past the top; the scenery stretches with it
 
     @State private var sheet: LibrarySheet?
+    @State private var fold = PassFold()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
@@ -21,14 +23,17 @@ struct HomeView: View {
                 band
                 sections
                     .padding(.horizontal, 20)
+                    .arrives(3)
             }
             .padding(.bottom, 40)
         }
+        .stickyPage()
         .background(Theme.background.ignoresSafeArea())
-        // The bar is the band's colour, so the stone runs up behind the clock.
-        .toolbarBackground(Self.ink, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
+        // No bar: it was empty, and covered the top of the page as it scrolled. The page goes only as far as the clock.
+        .toolbar(.hidden, for: .navigationBar)
+        .overlay(alignment: .top) {
+            Color.clear.frame(height: 1).background(Theme.background, ignoresSafeAreaEdges: .top)
+        }
         .refreshable { await store.refresh() }
         .task(id: store.upcomingTrips.first?.id) {
             guard let trip = store.upcomingTrips.first else { tripEdits = []; return }
@@ -62,15 +67,17 @@ struct HomeView: View {
                 Spacer()
                 ProfileButton()
             }
+            .arrives(0)
             Text(greeting).font(Theme.serif(30)).foregroundStyle(Theme.label)
                 .lineLimit(2).minimumScaleFactor(0.75)
                 .padding(.top, 4)
                 .accessibilityAddTraits(.isHeader)
+                .arrives(1)
             if store.loaded {
-                pass.padding(.top, 18)
+                pass.padding(.top, 10).arrives(2)
             }
         }
-        .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 24)
+        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
         // Reaches far above the band, so pulling down to refresh shows more ink rather than a pale gap.
         .background(Self.ink.padding(.top, -1000))
     }
@@ -92,54 +99,65 @@ struct HomeView: View {
             if let active = store.activeTrip {
                 TravelHome(trip: active.trip, day: active.day)
             }
-            wallet.padding(.top, 20)
-            if store.activeTrip == nil { yourCity.padding(.top, 28) }
+            wallet.padding(.top, 12)
+            if store.activeTrip == nil { yourCity.padding(.top, 20) }
         }
     }
 
-    /// The trip you're on or the next one, as a boarding pass; with none, an invitation to plan one.
+    /// The trip you're on or the next one, as a boarding pass; with none, a departures board of the cities you've saved most.
     @ViewBuilder private var pass: some View {
-        let trips = (store.activeTrip.map { [$0.trip] } ?? []) + store.upcomingTrips.filter { $0.id != store.activeTrip?.trip.id }
+        let trips = store.passTrips
+        let tones = PassTone.tones(for: trips.map(\.name))
         if !trips.isEmpty {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Your trips").font(Theme.serif(18)).foregroundStyle(Theme.label)
-                Spacer()
-                if trips.count > 1 { Text("\(trips.count)").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary) }
-            }
-            .padding(.bottom, 10)
-            // Every trip ahead, soonest first: swipe across them.
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 12) {
-                    ForEach(trips) { trip in
-                        let info = TicketInfo(name: trip.name, city: trip.city, startDate: trip.startDate, dayCount: trip.dayCount,
-                                              stops: trip.stops, bookings: store.bookings.filter { $0.tripId == trip.id })
-                        BoardingPass(info: info) { router.push(.trip(id: trip.id)) }
-                            .containerRelativeFrame(.horizontal) { width, _ in width - (trips.count > 1 ? 56 : 40) }
-                            .shadow(color: .black.opacity(0.12), radius: 14, y: 8)
-                    }
+            // The title and the passes stay at the top together, and the passes fold into slim ones, until the cities come up.
+            let travel = StickyPage.title + BoardingPass.height + 24 - (38 + BoardingPass.slim + 20)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline) {
+                    ShrinkingTitle(text: "Your trips", small: 0.68)
+                    Spacer()
+                    if trips.count > 1 { Text("\(trips.count)").font(Theme.text(.footnote)).foregroundStyle(Theme.secondary) }
                 }
-                .scrollTargetLayout()
-                .padding(.horizontal, 20)
-                .padding(.bottom, 16)  // room for the passes' shadow
+                .frame(height: StickyPage.title)
+                .pins(to: -5, from: 0, travel: travel)
+                // Every trip ahead, soonest first: swipe across them.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 12) {
+                        ForEach(Array(trips.enumerated()), id: \.element.id) { i, trip in
+                            let info = TicketInfo(name: trip.name, city: trip.city, country: trip.country, startDate: trip.startDate, dayCount: trip.dayCount,
+                                                  stops: trip.stops, bookings: store.bookings.filter { $0.tripId == trip.id })
+                            BoardingPass(info: info, tone: tones[i], fold: fold) { router.push(.trip(id: trip.id)) }
+                                .containerRelativeFrame(.horizontal) { width, _ in width - (trips.count > 1 ? 56 : 40) }
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 24)  // room for the passes' shadow
+                }
+                .scrollClipDisabled()  // the shadow fades out instead of ending in a line
+                .scrollTargetBehavior(.viewAligned)
+                .padding(.horizontal, -20)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)  // a single pass leaves the swipe to the tabs
+                .sensoryFeedback(.selection, trigger: trips.count)
+                .pins(to: 38, from: StickyPage.title, travel: travel)
             }
-            .scrollClipDisabled()  // the shadow fades out instead of ending in a line
-            .scrollTargetBehavior(.viewAligned)
-            .padding(.horizontal, -20)
-            .sensoryFeedback(.selection, trigger: trips.count)
+            .onGeometryChange(for: CGFloat.self) { geo in
+                min(1, max(0, (-8 - geo.frame(in: .named(StickyPage.name)).minY) / 112))
+            } action: { fold.set(reduceMotion ? 0 : $0) }
         } else if !store.saved.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("WHERE TO NEXT?").font(Theme.text(.caption2, weight: .medium)).kerning(2).foregroundStyle(Theme.secondary)
-                Text("Turn your saves into a trip.").font(Theme.serif(22)).foregroundStyle(Theme.label)
-                Button { sheet = .newTrip([], nil) } label: { Text("Plan a trip") }
-                    .buttonStyle(PrimaryButtonStyle(compact: true)).fixedSize().padding(.top, 8)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Where to next?").font(Theme.serif(25)).foregroundStyle(Theme.label)
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(height: StickyPage.title)
+                DeparturesBoard(cities: Array(store.cityGroups().prefix(3)), onCity: { city in
+                    // A trip there without dates has no pass on Home yet: open it rather than start another.
+                    if let trip = store.realTrips.first(where: { $0.startDate == nil && $0.cities.contains { Store.cityKey($0) == city.id } }) { router.push(.trip(id: trip.id)) }
+                    else { sheet = .newTrip(city.places.map(\.id), nil) }
+                }, onNew: { sheet = .newTrip([], nil) })
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
     }
 
-    /// Your cities as a wallet: ones with a trip coming first, then the most saved.
+    /// Your cities as large cards: ones with a trip coming first, then the most saved.
     @ViewBuilder private var wallet: some View {
         let soon = Set(store.upcomingTrips.flatMap(\.cities).map(Store.cityKey))
         let groups = store.cityGroups().sorted { a, b in
@@ -147,7 +165,7 @@ struct HomeView: View {
             return x != y ? x : a.places.count > b.places.count
         }
         if !groups.isEmpty {
-            CityWallet(groups: Array(groups.prefix(6)), tripLine: { city in
+            CityCards(groups: Array(groups.prefix(6)), tripLine: { city in
                 if let trip = store.trip(forCity: city.name), let range = trip.dateRange { return "\(range) · \(Fmt.plural(city.places.count, "place"))" }
                 return Fmt.plural(city.places.count, "place")
             }, onOpen: { router.push(.city(name: $0.name)) })
@@ -163,10 +181,12 @@ struct HomeView: View {
         let weekday = Calendar.current.component(.weekday, from: Date())  // 1 Sunday … 7 Saturday
         let isWeekend = weekday == 1 || weekday >= 6
         if let home = store.home {
-            Text("Your city").font(Theme.serif(25)).foregroundStyle(Theme.label)
-            Text(isWeekend ? "The weekend in \(home.city)" : "Tonight in \(home.city)").font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary)
-                .padding(.top, 2)
-            if isWeekend { weekendNote(home.city) } else { tonight(home.city) }
+            StickySection {
+                ShrinkingTitle(text: "Your city").padding(.vertical, 8)
+            } content: {
+                Text(isWeekend ? "The weekend in \(home.city)" : "Tonight in \(home.city)").font(Theme.text(.subheadline)).foregroundStyle(Theme.secondary)
+                if isWeekend { weekendNote(home.city) } else { tonight(home.city) }
+            }
         } else {
             weekend
         }

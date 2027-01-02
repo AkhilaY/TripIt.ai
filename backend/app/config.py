@@ -131,6 +131,10 @@ class Settings(BaseSettings):
     unsplash_access_key: str = ""  # city photos (unsplash.com/developers)
     legal_updated: str = "November 23, 2026"
 
+    # The app's number in the App Store (the digits in its apps.apple.com address), once it's on sale: invite pages
+    # then offer "Get the app". Until then they say to ask whoever sent the invite.
+    app_store_id: str = ""
+
     apns_key: str = ""
     apns_key_id: str = ""
     apns_team_id: str = ""

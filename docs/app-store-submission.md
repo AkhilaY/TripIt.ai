@@ -103,13 +103,14 @@ These match the app's privacy manifest.
 
 ## 6. Screenshots
 
-Made with `ios/scripts/screenshots/render.js` (6.9", 1320 × 2868), on the app icon's sunset. The app is iPhone only, so no iPad screenshots. Suggested order, each with a one-line caption:
+Made with `ios/scripts/screenshots/render.js` (6.9", 1320 × 2868), on white, like the icon. The app is iPhone only, so no iPad screenshots. Suggested order, each with a one-line caption:
 1. Share a post → places saved ("Save the places from any post")
 2. Library by city ("Filed by city, automatically")
 3. Trip plan with a flight and hotel ("Plan around your bookings")
 4. Boarding pass on Home ("Your next trip, at a glance")
 5. Packing list ("Packed for the weather")
 6. The Edit cover ("A daily edit of ideas")
+7. Trip map ("Every day, on the map")
 
 ## 7. Before you press Submit
 

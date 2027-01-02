@@ -29,6 +29,9 @@ from .models import (
     ReelMetadata,
     Trip,
     TripDetail,
+    TripDraft,
+    TripImportResult,
+    TripStopIn,
 )
 from .planner import offline_plan, offline_tidy, slot_for_time
 from .schedule import balance_plan
@@ -45,6 +48,15 @@ def _city_days(route, days: int):
         found = [d for s in route if city_key(s.city) == key for d in range(s.start_day, min(s.end_day, days) + 1)]
         return found or list(range(1, days + 1))
     return allowed
+
+
+def event_dates(e: ExtractedPlace, posted_on: Optional[date]) -> tuple[Optional[date], Optional[date]]:
+    """An event's first and last day. "Till Thurs 31 Dec" names only the last one: it's on from the day it was posted."""
+    start, end = e.event_date, e.event_end_date
+    if end and not start:
+        start = min(posted_on or date.today(), end)
+    return start, end if start and end and end > start else None
+
 
 class Library:
     def __init__(self, db: Database, geocoder: Geocoder, photos: Optional[PhotoStore] = None):
@@ -71,12 +83,13 @@ class Library:
             country = extracted.country.strip() or (result.destination_country or "")
             existing = self.db.find_saved(extracted.name, city)
             if existing:
-                self._merge(existing, extracted)
+                self._merge(existing, extracted, reel_meta.posted_on)
                 self.db.add_mention(existing.id, reel.id)
                 self._add_reel_photos(existing.id, extracted.image_labels, images, photo_attribution)
                 continue
 
             progress(f"Pinning places on the map ({index}/{len(result.places)})")
+            starts, ends = event_dates(extracted, reel_meta.posted_on)
             place = self.db.add_place(
                 reel_id=reel.id,
                 name=extracted.name,
@@ -90,9 +103,9 @@ class Library:
                 address=extracted.address,
                 city=city,
                 country=country,
-                event_date=extracted.event_date,
-                event_end_date=extracted.event_end_date if extracted.event_date and extracted.event_end_date and extracted.event_end_date > extracted.event_date else None,
-                start_time=extracted.event_time if extracted.event_date else None,
+                event_date=starts,
+                event_end_date=ends,
+                start_time=extracted.event_time if starts else None,
                 venue=" ".join((extracted.venue or "").split())[:200] or None,
             )
             self._add_reel_photos(place.id, extracted.image_labels, images, photo_attribution)
@@ -270,7 +283,7 @@ class Library:
             updated += 1
         return updated
 
-    def _merge(self, place: Place, extracted: ExtractedPlace) -> None:
+    def _merge(self, place: Place, extracted: ExtractedPlace, posted_on: Optional[date] = None) -> None:
         items = place.recommended_items + [i for i in extracted.recommended_items if i not in place.recommended_items]
         summary = place.summary
         if extracted.description and extracted.description not in summary:
@@ -282,6 +295,9 @@ class Library:
             tips=place.tips or extracted.tips,
             price_hint=place.price_hint or extracted.price_hint,
         )
+        starts, ends = event_dates(extracted, posted_on)
+        if place.category.value == "event" and not place.event_date and starts:  # never over a date you set
+            self.db.update_place(place.id, event_date=starts, event_end_date=ends, start_time=place.start_time or extracted.event_time)
 
     # ---------- Itineraries ----------
 
@@ -338,9 +354,43 @@ class Library:
                 kind=d.kind, title=title, start_at=valid(d.start_at), end_at=valid(d.end_at),
                 origin=text(d.origin, 80), destination=text(d.destination, 80), address=text(d.address, 300),
                 confirmation=text(d.confirmation, 60), party_size=d.party_size if d.party_size and 1 <= d.party_size <= 100 else None,
-                notes=text(d.notes, 2000),
+                notes=text(d.notes, 2000), warning=text(d.warning, 120),
             ))
         return out
+
+    def clean_trip(self, read: TripImportResult) -> TripDraft:
+        """What Claude read, as a trip the app can show: dates that cover its bookings, and days for each city."""
+        def day(value: Optional[str]) -> Optional[date]:
+            try:
+                return date.fromisoformat((value or "")[:10])
+            except ValueError:
+                return None
+
+        bookings = self.clean_drafts(read.bookings)
+        first = [d for d in (day(b.start_at) for b in bookings) if d]
+        # A flight or train that lands the morning after doesn't add a day; a stay or a rental car does.
+        last = [d for d in (day(b.end_at) if b.end_at and b.kind in ("hotel", "car") else day(b.start_at) for b in bookings) if d]
+        start, end = day(read.start_date), day(read.end_date)
+        if first and last and (max(last) - min(first)).days < 21:
+            start, end = min([min(first), *([start] if start else [])]), max([max(last), *([end] if end else [])])
+        start = start or (min(first) if first else None)
+        days = min(21, max(1, (end - start).days + 1)) if start and end and end >= start else None
+
+        stops: list[tuple[str, str, Optional[date]]] = []
+        for s in read.stops[:12]:
+            city = " ".join(s.city.split())[:120]
+            if city and not (stops and normalize(stops[-1][0]) == normalize(city)):
+                stops.append((city, " ".join((s.country or "").split())[:80], day(s.arrive)))
+        days = max(days or max(3, 2 * len(stops)), 1)
+        stops = stops[:days]
+        # Each city's days run from arriving there to arriving in the next. Dates that don't add up: split evenly.
+        begins = [0] + [(a - start).days if a and start else -1 for _, _, a in stops[1:]]
+        if any(b <= a for a, b in zip(begins, begins[1:])) or begins[-1] >= days:
+            begins = [i * days // len(stops) for i in range(len(stops))] if stops else []
+        ends = begins[1:] + [days]
+        name = " ".join((read.name or "").split())[:120] or None
+        return TripDraft(name=name, start_date=start, days=days, bookings=bookings, stops=[
+            TripStopIn(city=c, country=k or None, days=e - b) for (c, k, _), b, e in zip(stops, begins, ends)])
 
     def add_booking(self, trip_id: str, fields: dict) -> Booking:
         booking = self.db.add_booking(trip_id, **fields)

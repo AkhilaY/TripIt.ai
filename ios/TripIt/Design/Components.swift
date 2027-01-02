@@ -38,7 +38,8 @@ actor ImageLoader {
         guard checked.object(forKey: url as NSURL) == nil else { return nil }
         checked.setObject(NSNumber(value: true), forKey: url as NSURL)
         guard let data = session.configuration.urlCache?.cachedResponse(for: URLRequest(url: url))?.data,
-              let image = UIImage(data: data) else { return nil }
+              let found = UIImage(data: data) else { return nil }
+        let image = found.preparingForDisplay() ?? found  // unpacked now, not in the middle of the swipe that first shows it
         memory.setObject(image, forKey: url as NSURL, cost: Int(image.size.width * image.size.height * image.scale * image.scale * 4))
         return image
     }
@@ -184,6 +185,7 @@ struct PlaceRow: View {
     var showDay = false
     var distance: Double?
     var compact = false  // the Library: name and one line, no ratings or "Try"
+    var people = false  // on a trip planned together: who saved it, in place of "Try"
 
     var body: some View {
         HStack(spacing: 14) {
@@ -206,7 +208,14 @@ struct PlaceRow: View {
                     Text(subtitle).font(Theme.text(.footnote)).foregroundStyle(Theme.secondary).lineLimit(1)
                 }
                 if !compact { chips }
-                if !compact && !place.recommendedItems.isEmpty {
+                if people, let by = place.savedBy {
+                    HStack(spacing: 6) {
+                        MiniFace(name: by.name, you: by.you)
+                        Text(savedLine(by)).font(Theme.text(.footnote)).foregroundStyle(Theme.secondary).lineLimit(1)
+                    }
+                    .padding(.top, 2)
+                    .accessibilityElement(children: .combine)
+                } else if !compact && !place.recommendedItems.isEmpty {
                     Text("Try: " + place.recommendedItems.joined(separator: ", "))
                         .font(Theme.text(.footnote)).foregroundStyle(Theme.secondary).lineLimit(1)
                 }
@@ -215,6 +224,11 @@ struct PlaceRow: View {
         }
         .padding(.vertical, 2)
         .contentShape(Rectangle())
+    }
+
+    private func savedLine(_ by: PersonRef) -> String {
+        let notes = place.notes?.count ?? 0
+        return "Saved by \(by.you ? "you" : by.first)" + (notes > 0 ? " · \(Fmt.plural(notes, "note"))" : "")
     }
 
     private var subtitle: String {
@@ -251,7 +265,7 @@ struct PlaceRow: View {
     private var chipItems: [ChipItem] {
         var out: [ChipItem] = []
         if Category(place.category) == .event {
-            out.append(ChipItem(text: place.eventDate.map(Fmt.shortDay) ?? "Date TBC", symbol: "calendar", color: Theme.secondary))
+            out.append(ChipItem(text: place.eventWhen ?? "Date TBC", symbol: "calendar", color: Theme.secondary))
         }
         if place.suggested { out.append(ChipItem(text: "Suggested", symbol: "lightbulb", color: Theme.gold)) }
         if place.shownNeed == "required" {
@@ -265,6 +279,22 @@ struct PlaceRow: View {
         if showDay, let day = place.dayNumber { out.append(ChipItem(text: "Day \(day)", symbol: nil, color: Theme.secondary)) }
         if let distance { out.append(ChipItem(text: Fmt.distance(distance), symbol: nil, color: Theme.secondary)) }
         return out
+    }
+}
+
+/// Someone's initial in a small circle, beside what they saved or wrote.
+struct MiniFace: View {
+    let name: String
+    let you: Bool
+    var size: CGFloat = 18
+
+    var body: some View {
+        Text(name.prefix(1).uppercased())
+            .font(.system(size: size * 0.5, weight: .semibold))
+            .foregroundStyle(you ? Theme.accentInk : .white)
+            .frame(width: size, height: size)
+            .background(you ? Theme.accent : Color(hex: 0x8A6A3B), in: Circle())
+            .accessibilityHidden(true)
     }
 }
 

@@ -90,8 +90,14 @@ enum Fmt {
         return date.formatted(.relative(presentation: .named))
     }
 
-    /// "Oct 24–25", "Oct 28 – Nov 2": a span of days, in the region's order.
+    /// "Oct 24–25", "Oct 28 – Nov 2": a span of days, in the region's order. Over New Year too: the formatter would add
+    /// both years ("Dec 31, 2026 – Jan 4, 2027"), which is clear without them and too long for a pass or a title.
     static func range(_ start: Date, _ end: Date) -> String {
+        let years = Calendar.current.component(.year, from: end) - Calendar.current.component(.year, from: start)
+        if years == 1, end.timeIntervalSince(start) < 180 * 86400 {
+            let day = Date.FormatStyle.dateTime.month(.abbreviated).day()
+            return "\(start.formatted(day)) – \(end.formatted(day))"
+        }
         let f = DateIntervalFormatter()
         f.dateTemplate = "MMMd"
         return f.string(from: start, to: max(start, end))

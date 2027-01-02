@@ -56,6 +56,28 @@ final class Router {
     var calendar: [Route] = []
     var bookings: [Route] = []
     var concierge: [Route] = []
+    private var path: [Route] {
+        switch tab {
+        case .home: home
+        case .edits: edits
+        case .library: library
+        case .calendar: calendar
+        case .bookings: bookings
+        case .concierge: concierge
+        }
+    }
+    /// The open tab is on its first page, with nothing pushed.
+    var atRoot: Bool { path.isEmpty }
+    /// Trips whose header is dark (a photo, or a dark pass) and places whose photo is under the clock, so it's white there.
+    var darkTrips: Set<String> = []
+    var darkPlaces: Set<String> = []
+    var underDark: Bool {
+        switch path.last {
+        case .trip(let id)?: darkTrips.contains(id)
+        case .place(let id, _)?: darkPlaces.contains(id)
+        default: false
+        }
+    }
     var showProfile = false
     var profilePath: [Route] = []
     /// Set to open the Add sheet, optionally with a link already filled in.

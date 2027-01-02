@@ -1710,7 +1710,7 @@ def test_read_bookings_from_text_and_screenshots(client):
         BookingDraft(kind="flight", title=" BA  178 ", start_at="2026-11-07T19:25", end_at="2026-02-31", origin="JFK", destination="LHR",
                      address=None, confirmation="ABC123", party_size=None, notes="Terminal 7"),
         BookingDraft(kind="hotel", title="The Hoxton", start_at="Nov 8", end_at="2026-11-12", origin=None, destination=None,
-                     address="199 High Holborn", confirmation=None, party_size=500, notes=None),
+                     address="199 High Holborn", confirmation=None, party_size=500, notes=None, warning="A quote, not a booking"),
         BookingDraft(kind="other", title="   ", start_at=None, end_at=None, origin=None, destination=None, address=None,
                      confirmation=None, party_size=None, notes=None)])
     jpeg = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff fake").decode()
@@ -1718,6 +1718,7 @@ def test_read_bookings_from_text_and_screenshots(client):
     assert r.status_code == 200
     drafts = r.json()
     assert [d["title"] for d in drafts] == ["BA 178", "The Hoxton"]  # the blank one is dropped; spaces are tidied
+    assert [d["warning"] for d in drafts] == [None, "A quote, not a booking"]
     assert drafts[0]["end_at"] is None and drafts[1]["start_at"] is None and drafts[1]["party_size"] is None  # impossible values
     assert drafts[0]["start_at"] == "2026-11-07T19:25" and drafts[0]["confirmation"] == "ABC123"
     sent = client.messages.calls[-1]
@@ -2674,6 +2675,52 @@ def test_reel_events_get_dates_and_land_on_the_calendar(client):
     assert client.get("/v1/calendar", headers=H).json()["undated"][0]["title"] == "Mystery Supper Club"
 
 
+def test_event_with_only_a_last_day(client):
+    """"Till Thurs 31 Dec": on from the day it was posted until then, never undated."""
+    from app.library import event_dates
+    from app.models import ExtractedPlace
+    till = lambda **dates: ExtractedPlace(**{**extracted("Morena x Blink Brow Bar collab"), "category": "event", **dates})
+    last, posted = date(2026, 12, 31), date(2026, 12, 28)
+    assert event_dates(till(event_end_date=last), posted) == (posted, last)
+    assert event_dates(till(event_end_date=last), date(2027, 1, 2)) == (last, None)  # posted after it ended
+    assert event_dates(till(event_date=last, event_end_date=last), posted) == (last, None)
+    assert event_dates(till(), posted) == (None, None)
+
+    def save(url, **dates):
+        client.messages.outputs[ExtractionResult] = ExtractionResult(
+            title="Pop-ups", destination_city="London", destination_country="UK", summary="Events", places=[till(**dates), {**extracted("Supper Club"), "category": "event", **dates}])
+        import_reel(client, url)
+        return {p["name"]: p for p in client.get("/v1/places", headers=H).json()}
+    far = date.today() + timedelta(days=5)
+    first = save("https://www.instagram.com/reel/one/")
+    assert first["Supper Club"]["event_date"] is None
+    client.patch(f"/v1/places/{first['Supper Club']['id']}", json={"event_date": "2027-01-02"}, headers=H)
+    # Saved again from a post that gives the last day: fills the missing date, leaves the one picked by hand.
+    again = save("https://www.instagram.com/reel/two/", event_end_date=far)
+    morena = again["Morena x Blink Brow Bar collab"]
+    assert morena["id"] == first["Morena x Blink Brow Bar collab"]["id"]
+    assert morena["event_date"] and morena["event_date"] <= date.today().isoformat() and morena["event_end_date"] == far.isoformat()
+    assert again["Supper Club"]["event_date"] == "2027-01-02" and again["Supper Club"]["event_end_date"] is None
+    # Moving the first day keeps the last one; the date sheet can still take it off.
+    url = f"/v1/places/{morena['id']}"
+    day = date.today().isoformat()
+    assert client.patch(url, json={"event_date": day}, headers=H).json()["event_end_date"] == far.isoformat()
+    assert client.patch(url, json={"event_date": day, "event_end_date": None}, headers=H).json()["event_end_date"] is None
+
+
+def test_old_event_readings_are_read_again_once(tmp_path):
+    from app.db import Database
+    db = Database(str(tmp_path / "t.db"))
+    db._exec("DELETE FROM settings WHERE key = 'event_end_dates'")
+    event = EXTRACTION.model_copy(update={"places": [EXTRACTION.places[0].model_copy(update={"category": "event"})]})
+    db.save_post_reading(["instagram:event"], "{}", event.model_dump_json())
+    db.save_post_reading(["instagram:pizza"], "{}", EXTRACTION.model_dump_json())
+    db = Database(str(tmp_path / "t.db"))
+    assert db.post_reading("instagram:event") is None and db.post_reading("instagram:pizza")
+    db.save_post_reading(["instagram:event"], "{}", event.model_dump_json())
+    assert Database(str(tmp_path / "t.db")).post_reading("instagram:event")
+
+
 def test_calendar_includes_bookings_stops_and_trips(client):
     tid = import_reel(client)["trip_id"]
     client.post(f"/v1/trips/{tid}/plan", json={"days": 2}, headers=H)
@@ -3308,6 +3355,10 @@ def test_planning_a_trip_together(client):
     assert client.post(f"/v1/trips/{trip_id}/invite", headers=owner).json() == link  # the same link each time
     preview = client.get(f"/v1/join/{link['token']}").json()  # anyone with the link, before signing in
     assert preview["owner_name"] == "Akhila" and preview["people"] == 1 and preview["city"]
+    assert preview["place_count"] == 3 and "photo" in preview
+    page = client.get(link["path"])  # the invite in a browser: no old web app, and a way into the app
+    assert page.status_code == 200 and "Akhila invited you to plan" in page.text and "a@x.com" not in page.text
+    assert f"traveledit://join?token={link['token']}" in page.text and "{{" not in page.text
     joined = client.post(f"/v1/join/{link['token']}", headers=b).json()
     assert joined["id"] == trip_id and joined["role"] == "editor"
 
@@ -3335,6 +3386,32 @@ def test_planning_a_trip_together(client):
     client.delete(f"/v1/trips/{trip_id}/invite", headers=owner)
     assert client.post(f"/v1/join/{link['token']}", headers=b).status_code == 404
     assert client.get(f"/v1/join/{link['token']}").status_code == 404
+    gone = client.get(link["path"])
+    assert gone.status_code == 404 and "expired" in gone.text and "traveledit://" not in gone.text
+
+
+def test_invite_links_open_the_app(client):
+    from app.config import get_settings
+    from app.main import app
+    path = "/.well-known/apple-app-site-association"
+    original = app.dependency_overrides[get_settings]
+    base = original()
+    try:
+        app.dependency_overrides[get_settings] = lambda: base.model_copy(
+            update={"apns_team_id": "TEAM123456", "apple_client_ids": "com.example.app", "app_store_id": "123456789"})
+        r = client.get(path, follow_redirects=False)
+        assert r.status_code == 200 and r.headers["content-type"].startswith("application/json")
+        detail = r.json()["applinks"]["details"][0]
+        assert detail["appIDs"] == ["TEAM123456.com.example.app"] and detail["components"][0]["/"] == "/join/*"
+        trip = client.post("/v1/trips", json={"name": "<b>Us</b> {{body}}", "city": "Lisbon", "days": 5}, headers=H).json()
+        client.patch(f"/v1/trips/{trip['id']}", json={"name": "<b>Us</b> {{body}}"}, headers=H)
+        page = client.get(client.post(f"/v1/trips/{trip['id']}/invite", headers=H).json()["path"]).text
+        assert "<b>Us" not in page and page.count("DESTINATION") == 1 and "https://apps.apple.com/app/id123456789" in page
+        app.dependency_overrides[get_settings] = lambda: base.model_copy(
+            update={"apns_team_id": "", "apple_team_id": "", "apple_client_ids": "", "apns_topic": ""})
+        assert client.get(path).status_code == 404
+    finally:
+        app.dependency_overrides[get_settings] = original
 
 
 def test_open_signup_and_sign_in_with_apple(client):
@@ -3993,3 +4070,105 @@ def test_forgot_password_by_emailed_code(client, monkeypatch):
     assert client.post("/v1/auth/login", json={"email": "me@x.com", "password": "new password 2"}).status_code == 200
     again = client.post("/v1/auth/reset", json={"email": "me@x.com", "code": code, "password": "another one 3"})
     assert again.status_code == 422  # a code works once
+
+
+def test_import_a_whole_trip(client, monkeypatch):
+    import app.main as main
+    from app.models import ImportedStop, TripImportResult
+
+    def draft(kind, title, start, end=None, **more):
+        blank = dict.fromkeys(("origin", "destination", "address", "confirmation", "party_size", "notes"))
+        return BookingDraft(**{**blank, "kind": kind, "title": title, "start_at": start, "end_at": end, **more})
+
+    owner = signup(client, "me@x.com", "secret")  # the owner has Plus
+    assert client.put("/v1/me/ai-consent", json={"granted": True}, headers=owner).status_code == 200
+    client.messages.outputs[TripImportResult] = TripImportResult(
+        name="Paris & Rome", start_date="2027-04-09", end_date="2027-04-15",
+        stops=[ImportedStop(city="Paris", country="France", arrive="2027-04-10"), ImportedStop(city="Rome", country="Italy", arrive="2027-04-13")],
+        bookings=[draft("flight", "AF 007", "2027-04-09T19:30", "2027-04-10T08:50", origin="JFK", destination="CDG"),
+                  draft("hotel", "Hotel Artemide", "2027-04-13", "2027-04-16"),
+                  draft("other", "Fare search", "2027-04-12", warning="A quote")])
+    read = client.post("/v1/trips/read", json={"text": "Your trip"}, headers=owner)
+    assert read.status_code == 200, read.text
+    trip = read.json()
+    assert (trip["name"], trip["start_date"], trip["days"]) == ("Paris & Rome", "2027-04-09", 8)  # to the last check-out
+    assert [(s["city"], s["days"]) for s in trip["stops"]] == [("Paris", 4), ("Rome", 4)]
+    assert trip["bookings"][2]["warning"] == "A quote"
+    assert client.get("/v1/trips", headers=owner).json() == []  # nothing saved by reading
+
+    keep = [{k: v for k, v in b.items() if v is not None and k != "warning"} for b in trip["bookings"][:2]]
+    made = client.post("/v1/trips", json={"name": trip["name"], "start_date": trip["start_date"], "days": trip["days"],
+                                          "stops": trip["stops"], "bookings": keep}, headers=owner)
+    assert made.status_code == 201, made.text
+    assert [b["title"] for b in made.json()["bookings"]] == ["AF 007", "Hotel Artemide"] and made.json()["day_count"] == 8
+    assert client.post("/v1/trips", json={"name": "X", "bookings": [{"title": "No type"}]}, headers=owner).status_code == 422
+    assert len(client.get("/v1/trips", headers=owner).json()) == 1  # all or nothing
+
+    # Dates that don't add up still make a trip that fits them.
+    client.messages.outputs[TripImportResult] = TripImportResult(
+        name=None, start_date="soon", end_date=None, bookings=[],
+        stops=[ImportedStop(city=c, country=None, arrive=None) for c in ("Lisbon", "lisbon", "Porto")])
+    odd = client.post("/v1/trips/read", json={"text": "Lisbon then Porto"}, headers=owner).json()
+    assert odd["start_date"] is None and [(s["city"], s["days"]) for s in odd["stops"]] == [("Lisbon", 2), ("Porto", 2)]
+    client.messages.outputs[TripImportResult] = TripImportResult(name=None, start_date=None, end_date=None, bookings=[], stops=[])
+    assert client.post("/v1/trips/read", json={"text": "hello"}, headers=owner).json()["stops"] == []
+    assert client.post("/v1/trips/read", json={}, headers=owner).status_code == 422
+
+    monkeypatch.setattr(main, "_plan", lambda request, user: SimpleNamespace(plan="free"))
+    refused = client.post("/v1/trips/read", json={"text": "Your trip"}, headers=owner)
+    assert refused.status_code == 402 and "Importing" in refused.json()["detail"]
+
+
+def test_trip_dates_move_or_grow_without_losing_the_plan(client):
+    place = client.post("/v1/places", json={"name": "Carette", "city": "Paris"}, headers=H).json()["place"]["id"]
+    trip = client.post("/v1/trips", json={"name": "T", "start_date": "2027-01-20", "days": 4, "place_ids": [place],
+                                          "stops": [{"city": "Paris", "days": 2}, {"city": "Rome", "days": 2}]}, headers=H).json()
+    client.patch(f"/v1/places/{place}", json={"trip_id": trip["id"], "day_number": 2}, headers=H)
+
+    def dates(start, days):
+        r = client.put(f"/v1/trips/{trip['id']}/dates", json={"start_date": start, "days": days}, headers=H)
+        assert r.status_code == 200, r.text
+        t = r.json()
+        return t["start_date"], t["day_count"], t["places"][0]["day_number"], [s["days"] for s in t["stops"]], len(t["day_titles"])
+
+    assert dates("2027-04-09", 4) == ("2027-04-09", 4, 2, [2, 2], 4)  # moved: day 2 is still day 2
+    assert dates("2027-04-09", 6) == ("2027-04-09", 6, 2, [2, 4], 6)  # longer at the end
+    assert dates("2027-04-07", 8) == ("2027-04-07", 8, 4, [4, 4], 8)  # longer at the front: Apr 10 stays Apr 10
+    assert dates("2027-04-07", 2)[1] == 8  # never shorter
+    assert client.put(f"/v1/trips/{trip['id']}/dates", json={"start_date": "2027-04-07", "days": 22}, headers=H).status_code == 422
+
+
+def test_shared_trips_say_who_saved_a_place_and_who_wrote_each_note(client):
+    owner = signup(client, "maya@x.com", "secret")
+    code = client.post("/v1/admin/invites", json={"note": "Sam"}, headers=owner).json()["code"]
+    sam = signup(client, "sam@x.com", code)
+    code = client.post("/v1/admin/invites", json={"note": "Kim"}, headers=owner).json()["code"]
+    kim = signup(client, "kim@x.com", code)
+    place = client.post("/v1/places", json={"name": "Carlotta", "city": "London"}, headers=owner).json()["place"]["id"]
+    client.patch(f"/v1/places/{place}", json={"user_notes": "Ask for a booth"}, headers=owner)
+    assert client.get(f"/v1/places/{place}", headers=owner).json()["place"]["saved_by"] is None  # only yours so far
+
+    def share(name, person):
+        trip = client.post("/v1/trips", json={"name": name, "place_ids": [place]}, headers=owner).json()["id"]
+        token = client.post(f"/v1/trips/{trip}/invite", headers=owner).json()["token"]
+        assert client.post(f"/v1/join/{token}", headers=person).status_code == 200
+        return trip
+
+    def seen(trip, who):
+        p = client.get(f"/v1/trips/{trip}", headers=who).json()["places"][0]
+        return p["saved_by"]["name"], p["saved_by"]["you"], p["user_notes"], [(n["name"], n["you"], n["text"]) for n in p["notes"]]
+
+    with_sam, with_kim = share("With Sam", sam), share("With Kim", kim)
+    assert seen(with_sam, sam) == ("maya", False, "", [("maya", False, "Ask for a booth")])
+    r = client.patch(f"/v1/places/{place}", json={"user_notes": "Need to go!!"}, headers=sam)
+    assert r.status_code == 200 and r.json()["user_notes"] == "Need to go!!" and len(r.json()["notes"]) == 2
+    assert seen(with_sam, owner) == ("maya", True, "Ask for a booth", [("maya", True, "Ask for a booth"), ("sam", False, "Need to go!!")])
+    assert seen(with_kim, kim)[3] == [("maya", False, "Ask for a booth")]  # Sam's note isn't Kim's to read
+    assert [n["name"] for n in client.get(f"/v1/places/{place}", headers=kim).json()["place"]["notes"]] == ["maya"]
+    assert len(next(p for p in client.get("/v1/places", headers=owner).json() if p["id"] == place)["notes"]) == 2
+
+    shared = client.post(f"/v1/trips/{with_sam}/share", headers=owner).json()["path"].rstrip("/").split("/")[-1]
+    public = client.get(f"/v1/shared/{shared}").json()["places"][0]
+    assert "notes" not in public and "saved_by" not in public
+    client.patch(f"/v1/places/{place}", json={"user_notes": " "}, headers=sam)
+    assert len(seen(with_sam, owner)[3]) == 1
